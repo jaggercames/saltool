@@ -1,2 +1,6 @@
 packages:
-  - "packages/*"
+  - packages/*
+
+# better-sqlite3 ships prebuilt binaries: its build script does not need to run.
+ignoredBuiltDependencies:
+  - better-sqlite3
