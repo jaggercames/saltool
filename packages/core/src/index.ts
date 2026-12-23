@@ -8,6 +8,8 @@ export * from './domain/history';
 export * from './domain/comment';
 export * from './domain/errors';
 export * from './domain/validate-workflow';
+export { slaStatus } from './domain/sla';
+export type { SlaStatus } from './domain/sla';
 
 // Engine
 export * from './engine/workflow-engine';

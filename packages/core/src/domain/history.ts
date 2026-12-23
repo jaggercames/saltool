@@ -9,7 +9,12 @@ export type ActionType =
   | 'forward'
   | 'return'
   | 'resubmit'
-  | 'take_over';
+  | 'take_over'
+  | 'update_data'
+  | 'return_to_requester'
+  | 'pause'
+  | 'resume'
+  | 'cancel';
 
 export interface HistoryEntry {
   readonly id: string;

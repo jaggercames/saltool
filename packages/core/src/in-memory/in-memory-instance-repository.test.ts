@@ -13,6 +13,7 @@ const opened: ProcessInstance = {
   id: "req-1",
   workflowId: "purchase_request",
   workflowVersion: 1,
+  requesterId: "maria",
   currentStepId: "manager_review",
   status: "in_progress",
   assigneeId: null,
@@ -22,6 +23,9 @@ const opened: ProcessInstance = {
   updatedAt: t0,
   closedAt: null,
   comeBackToStepId: null,
+  slaDueAt: null,
+  holdReason: null,
+  heldSince: null,
 };
 
 const startEntry: HistoryEntry = {

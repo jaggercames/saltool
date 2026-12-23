@@ -31,4 +31,9 @@ export interface InstanceRepository {
   commit(change: InstanceChange): Promise<void>;
   /** Saves a free note. It does not touch the instance, so no version check. */
   addNote(comment: Comment): Promise<void>;
+  /**
+   * In-progress instances whose clock runs (not on hold) and whose slaDueAt is
+   * strictly before `now`, the oldest deadline first.
+   */
+  findOverdue(now: Date): Promise<readonly ProcessInstance[]>;
 }

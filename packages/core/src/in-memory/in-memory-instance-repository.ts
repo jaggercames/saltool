@@ -54,4 +54,16 @@ export class InMemoryInstanceRepository implements InstanceRepository {
     const existing = this.comments.get(comment.instanceId) ?? [];
     this.comments.set(comment.instanceId, [...existing, { ...comment }]);
   }
+
+  async findOverdue(now: Date): Promise<readonly ProcessInstance[]> {
+    const overdue: ProcessInstance[] = [];
+    for (const instance of this.instances.values()) {
+      const late = instance.slaDueAt !== null && instance.slaDueAt < now;
+      if (instance.status === 'in_progress' && instance.holdReason === null && late) {
+        overdue.push({ ...instance });
+      }
+    }
+    // Every listed instance has a deadline; `?? 0` only satisfies the type checker.
+    return overdue.sort((a, b) => (a.slaDueAt?.getTime() ?? 0) - (b.slaDueAt?.getTime() ?? 0));
+  }
 }

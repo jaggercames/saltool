@@ -6,12 +6,15 @@ import {
   ForbiddenActionError,
   InstanceClosedError,
   InstanceNotFoundError,
+  InstanceOnHoldError,
   InvalidForwardTargetError,
   InvalidReturnTargetError,
   InvalidTransitionError,
+  NoDataChangesError,
   NoDetourPendingError,
   NotAssigneeError,
   NotInvolvedError,
+  NotPausedError,
   SaltoolError,
   StepNotFoundError,
   VersionConflictError,
@@ -35,6 +38,9 @@ const allErrors = [
   new DetourPendingError("req-1", "approve", "director_review"),
   new NoDetourPendingError("req-1"),
   new NotInvolvedError("req-1", "diana"),
+  new InstanceOnHoldError("req-1", "approve", "paused"),
+  new NotPausedError("req-1"),
+  new NoDataChangesError("req-1"),
 ];
 
 describe("domain errors", () => {
@@ -188,5 +194,30 @@ describe("domain errors", () => {
 
     expect(error.action).toBe("note");
     expect(error.message).toBe("A comment is required to note");
+  });
+
+  it("tells which action was refused while the instance is on hold, and why it is on hold", () => {
+    const error = new InstanceOnHoldError("req-1", "approve", "awaiting_requester");
+
+    expect(error.instanceId).toBe("req-1");
+    expect(error.action).toBe("approve");
+    expect(error.reason).toBe("awaiting_requester");
+    expect(error.message).toBe(
+      "Instance req-1 is on hold (awaiting_requester): approve is not allowed",
+    );
+  });
+
+  it("explains a resume on an instance that is not paused", () => {
+    const error = new NotPausedError("req-1");
+
+    expect(error.instanceId).toBe("req-1");
+    expect(error.message).toBe("Instance req-1 is not paused: there is nothing to resume");
+  });
+
+  it("explains a data update without any field", () => {
+    const error = new NoDataChangesError("req-1");
+
+    expect(error.instanceId).toBe("req-1");
+    expect(error.message).toBe("No data changes were given for instance req-1");
   });
 });

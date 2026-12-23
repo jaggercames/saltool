@@ -17,6 +17,7 @@ describe('start', () => {
       id: 'id-1',
       workflowId: 'purchase_request',
       workflowVersion: 1,
+      requesterId: 'maria',
       currentStepId: 'manager_review',
       status: 'in_progress',
       assigneeId: null,
@@ -26,6 +27,9 @@ describe('start', () => {
       updatedAt: t0,
       closedAt: null,
       comeBackToStepId: null,
+      slaDueAt: null,
+      holdReason: null,
+      heldSince: null,
     });
   });
 
