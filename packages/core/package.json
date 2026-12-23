@@ -1,0 +1,32 @@
+{
+  "name": "@saltool/core",
+  "version": "0.0.0",
+  "description": "Embeddable workflow engine for approval processes. No database, no HTTP, no UI: plug in your own through ports.",
+  "keywords": [
+    "workflow",
+    "workflow-engine",
+    "bpm",
+    "bpms",
+    "approval",
+    "process",
+    "state-machine",
+    "typescript"
+  ],
+  "license": "MIT",
+  "author": "Cristian R",
+  "type": "module",
+  "main": "./src/index.ts",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

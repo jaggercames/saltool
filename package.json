@@ -1,0 +1,15 @@
+{
+  "name": "saltool",
+  "private": true,
+  "description": "Saltool: an open-source BPMS. Monorepo root.",
+  "license": "MIT",
+  "author": "Cristian R",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "test": "pnpm --recursive test",
+    "typecheck": "pnpm --recursive typecheck"
+  }
+}
