@@ -13,7 +13,16 @@
     "typescript"
   ],
   "license": "MIT",
-  "author": "Cristian R",
+  "author": "Cristian R.",
+  "homepage": "https://github.com/jaggercames/saltool#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaggercames/saltool.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/jaggercames/saltool/issues"
+  },
   "type": "module",
   "main": "./src/index.ts",
   "sideEffects": false,

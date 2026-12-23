@@ -3,7 +3,15 @@
   "private": true,
   "description": "Saltool: an open-source BPMS. Monorepo root.",
   "license": "MIT",
-  "author": "Cristian R",
+  "author": "Cristian R.",
+  "homepage": "https://github.com/jaggercames/saltool#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaggercames/saltool.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jaggercames/saltool/issues"
+  },
   "packageManager": "pnpm@10.34.10",
   "engines": {
     "node": ">=22.12"

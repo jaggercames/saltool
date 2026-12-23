@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/jaggercames/saltool/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/jaggercames/saltool/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6.svg">
   <img alt="Node.js >= 22.12" src="https://img.shields.io/badge/node-%3E%3D22.12-339933.svg">
@@ -82,7 +83,7 @@ API may still change and the package is **not yet published to npm**. See the
 version is pinned in `package.json` and can be activated with Corepack).
 
 ```bash
-git clone <repository-url> saltool
+git clone https://github.com/jaggercames/saltool.git
 cd saltool
 corepack enable
 pnpm install
