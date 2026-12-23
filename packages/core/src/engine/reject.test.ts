@@ -5,8 +5,8 @@ import {
   InstanceClosedError,
   InstanceNotFoundError,
   NotAssigneeError,
-} from "../domain/errors";
-import { openRequest, setupEngine, t1 } from "./engine-test-setup";
+} from "../domain/errors.js";
+import { openRequest, setupEngine, t1 } from "./engine-test-setup.js";
 
 describe("reject", () => {
   it("the assignee rejects with a comment and the request closes on the same step", async () => {

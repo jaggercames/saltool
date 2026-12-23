@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { purchaseRequestV1 } from '../examples/purchase-request';
-import { InMemoryWorkflowRepository } from './in-memory-workflow-repository';
+import { purchaseRequestV1 } from '../examples/purchase-request.js';
+import { InMemoryWorkflowRepository } from './in-memory-workflow-repository.js';
 
 describe('InMemoryWorkflowRepository', () => {
   const purchaseRequestV2 = { ...purchaseRequestV1, version: 2, name: 'Purchase request (v2)' };

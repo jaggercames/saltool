@@ -16,18 +16,18 @@ import {
   NotPausedError,
   StepNotFoundError,
   WorkflowNotFoundError,
-} from '../domain/errors';
-import type { Comment } from '../domain/comment';
-import type { ActionType, HistoryEntry } from '../domain/history';
-import type { HoldReason, ProcessInstance } from '../domain/instance';
-import { extendDueAt, slaDueAt } from '../domain/sla';
-import type { Step, WorkflowDefinition } from '../domain/workflow';
-import type { Clock } from '../ports/clock';
-import type { IdGenerator } from '../ports/id-generator';
-import type { InstanceRepository } from '../ports/instance-repository';
-import type { MembershipProvider } from '../ports/membership-provider';
-import type { WorkflowRepository } from '../ports/workflow-repository';
-import { routeTrail } from './route-trail';
+} from '../domain/errors.js';
+import type { Comment } from '../domain/comment.js';
+import type { ActionType, HistoryEntry } from '../domain/history.js';
+import type { HoldReason, ProcessInstance } from '../domain/instance.js';
+import { extendDueAt, slaDueAt } from '../domain/sla.js';
+import type { Step, WorkflowDefinition } from '../domain/workflow.js';
+import type { Clock } from '../ports/clock.js';
+import type { IdGenerator } from '../ports/id-generator.js';
+import type { InstanceRepository } from '../ports/instance-repository.js';
+import type { MembershipProvider } from '../ports/membership-provider.js';
+import type { WorkflowRepository } from '../ports/workflow-repository.js';
+import { routeTrail } from './route-trail.js';
 
 /** Everything the engine needs from the outside world. */
 export interface WorkflowEngineDeps {

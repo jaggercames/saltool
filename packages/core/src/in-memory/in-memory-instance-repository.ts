@@ -1,8 +1,8 @@
-import type { Comment } from '../domain/comment';
-import { InstanceNotFoundError, VersionConflictError } from '../domain/errors';
-import type { HistoryEntry } from '../domain/history';
-import type { ProcessInstance } from '../domain/instance';
-import type { InstanceChange, InstanceRepository } from '../ports/instance-repository';
+import type { Comment } from '../domain/comment.js';
+import { InstanceNotFoundError, VersionConflictError } from '../domain/errors.js';
+import type { HistoryEntry } from '../domain/history.js';
+import type { ProcessInstance } from '../domain/instance.js';
+import type { InstanceChange, InstanceRepository } from '../ports/instance-repository.js';
 
 /** Instances, history and comments kept in Maps. For tests and examples. */
 export class InMemoryInstanceRepository implements InstanceRepository {

@@ -1,4 +1,4 @@
-import type { MembershipProvider } from '../ports/membership-provider';
+import type { MembershipProvider } from '../ports/membership-provider.js';
 
 /** Groups per user, kept in a Map. For tests and examples. */
 export class InMemoryMembershipProvider implements MembershipProvider {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NotAssigneeError } from '../domain/errors';
-import { openRequest, setupEngine, t1 } from './engine-test-setup';
+import { NotAssigneeError } from '../domain/errors.js';
+import { openRequest, setupEngine, t1 } from './engine-test-setup.js';
 
 describe('forward', () => {
   it('the assignee forwards the request to another group member, on the same step', async () => {

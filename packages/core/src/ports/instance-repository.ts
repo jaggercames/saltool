@@ -1,6 +1,6 @@
-import type { Comment } from '../domain/comment';
-import type { HistoryEntry } from '../domain/history';
-import type { ProcessInstance } from '../domain/instance';
+import type { Comment } from '../domain/comment.js';
+import type { HistoryEntry } from '../domain/history.js';
+import type { ProcessInstance } from '../domain/instance.js';
 
 /** Everything one action changes, saved together or not at all. */
 export interface InstanceChange {

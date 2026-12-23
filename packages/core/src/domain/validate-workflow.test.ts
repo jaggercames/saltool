@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { purchaseRequestV1 } from '../examples/purchase-request';
-import { validateWorkflow } from './validate-workflow';
-import type { Step, Transition } from './workflow';
+import { purchaseRequestV1 } from '../examples/purchase-request.js';
+import { validateWorkflow } from './validate-workflow.js';
+import type { Step, Transition } from './workflow.js';
 
 const audit: Step = { id: 'audit', name: 'Audit', type: 'task', allowedGroupIds: ['auditors'] };
 

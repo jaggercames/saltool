@@ -1,12 +1,12 @@
 // Shared setup for the engine tests. Not part of the public API.
-import type { WorkflowDefinition } from '../domain/workflow';
-import { purchaseRequestV1 } from '../examples/purchase-request';
-import { FixedClock } from '../in-memory/fixed-clock';
-import { InMemoryInstanceRepository } from '../in-memory/in-memory-instance-repository';
-import { InMemoryMembershipProvider } from '../in-memory/in-memory-membership-provider';
-import { InMemoryWorkflowRepository } from '../in-memory/in-memory-workflow-repository';
-import { SequentialIdGenerator } from '../in-memory/sequential-id-generator';
-import { WorkflowEngine } from './workflow-engine';
+import type { WorkflowDefinition } from '../domain/workflow.js';
+import { purchaseRequestV1 } from '../examples/purchase-request.js';
+import { FixedClock } from '../in-memory/fixed-clock.js';
+import { InMemoryInstanceRepository } from '../in-memory/in-memory-instance-repository.js';
+import { InMemoryMembershipProvider } from '../in-memory/in-memory-membership-provider.js';
+import { InMemoryWorkflowRepository } from '../in-memory/in-memory-workflow-repository.js';
+import { SequentialIdGenerator } from '../in-memory/sequential-id-generator.js';
+import { WorkflowEngine } from './workflow-engine.js';
 
 export const t0 = new Date('2026-01-10T09:00:00Z');
 export const t1 = new Date('2026-01-10T10:00:00Z');

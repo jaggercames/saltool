@@ -17,7 +17,8 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "test": "pnpm --recursive test",
-    "typecheck": "pnpm --recursive typecheck"
+    "build": "pnpm --recursive build",
+    "test": "pnpm --filter @saltool/core build && pnpm --recursive test",
+    "typecheck": "pnpm --filter @saltool/core build && pnpm --recursive typecheck"
   }
 }

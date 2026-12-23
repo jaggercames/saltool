@@ -1,5 +1,5 @@
-import type { ActionType } from './history';
-import type { HoldReason, InstanceStatus } from './instance';
+import type { ActionType } from './history.js';
+import type { HoldReason, InstanceStatus } from './instance.js';
 
 /** Base class of every error the engine throws on purpose. */
 export class SaltoolError extends Error {

@@ -3,9 +3,9 @@ import {
   CommentRequiredError,
   ForbiddenActionError,
   NotAssigneeError,
-} from '../domain/errors';
-import type { WorkflowEngine } from './workflow-engine';
-import { openRequest, setupEngine, t1 } from './engine-test-setup';
+} from '../domain/errors.js';
+import type { WorkflowEngine } from './workflow-engine.js';
+import { openRequest, setupEngine, t1 } from './engine-test-setup.js';
 
 /** Maria opens, Ana approves as manager, Carlos claims it on the finance step. */
 async function onFinanceClaimedByCarlos(engine: WorkflowEngine) {

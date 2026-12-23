@@ -1,4 +1,4 @@
-import type { IdGenerator } from '../ports/id-generator';
+import type { IdGenerator } from '../ports/id-generator.js';
 
 /** Generates 'id-1', 'id-2', ... For tests and examples. */
 export class SequentialIdGenerator implements IdGenerator {

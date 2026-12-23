@@ -1,4 +1,4 @@
-import type { WorkflowDefinition } from '../domain/workflow';
+import type { WorkflowDefinition } from '../domain/workflow.js';
 
 /** Example process used in tests and in the README. */
 export const purchaseRequestV1: WorkflowDefinition = {

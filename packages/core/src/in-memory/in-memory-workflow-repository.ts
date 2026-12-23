@@ -1,5 +1,5 @@
-import type { WorkflowDefinition } from '../domain/workflow';
-import type { WorkflowRepository } from '../ports/workflow-repository';
+import type { WorkflowDefinition } from '../domain/workflow.js';
+import type { WorkflowRepository } from '../ports/workflow-repository.js';
 
 /** Workflow definitions kept in a list. For tests and examples. */
 export class InMemoryWorkflowRepository implements WorkflowRepository {

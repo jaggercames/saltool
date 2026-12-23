@@ -1,4 +1,4 @@
-import type { WorkflowDefinition } from './workflow';
+import type { WorkflowDefinition } from './workflow.js';
 
 export type WorkflowProblemCode =
   | 'missing_initial_step'

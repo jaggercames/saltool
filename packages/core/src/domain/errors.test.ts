@@ -19,7 +19,7 @@ import {
   StepNotFoundError,
   VersionConflictError,
   WorkflowNotFoundError,
-} from "./errors";
+} from "./errors.js";
 
 // One example of every domain error, used by the shared tests below.
 const allErrors = [

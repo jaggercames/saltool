@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SequentialIdGenerator } from './sequential-id-generator';
+import { SequentialIdGenerator } from './sequential-id-generator.js';
 
 describe('SequentialIdGenerator', () => {
   it('creates ids in sequence', () => {

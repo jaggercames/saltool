@@ -3,8 +3,8 @@ import {
   CommentRequiredError,
   InstanceNotFoundError,
   NotInvolvedError,
-} from "../domain/errors";
-import { openRequest, setupEngine, t1 } from "./engine-test-setup";
+} from "../domain/errors.js";
+import { openRequest, setupEngine, t1 } from "./engine-test-setup.js";
 
 describe("addComment", () => {
   it("the requester adds a note to her own request", async () => {
