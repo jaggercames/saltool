@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jaggercames/saltool/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/jaggercames/saltool/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/jaggercames/saltool/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/jaggercames/saltool/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6.svg">
-  <img alt="Node.js >= 22.12" src="https://img.shields.io/badge/node-%3E%3D22.12-339933.svg">
+  <img alt="Node.js 22.12+" src="https://img.shields.io/badge/node-%3E%3D22.12-339933.svg">
   <img alt="Runtime dependencies: 0" src="https://img.shields.io/badge/runtime%20dependencies-0-brightgreen.svg">
   <img alt="Status: pre-release" src="https://img.shields.io/badge/status-pre--release-orange.svg">
 </p>
@@ -324,6 +324,10 @@ Saltool is released under the [MIT License](LICENSE).
 ---
 
 <p align="center">
-  <img src="docs/assets/saltool-icon.png" alt="Saltool mascot" width="72"><br>
-  <sub>Made with care, one tested behavior at a time.</sub>
+  <img src="docs/assets/saltool-icon-round.png" alt="Saltool mascot" width="140">
+</p>
+
+<p align="center">
+  <strong>Saltool</strong><br>
+  <em>Every request on track. Every decision on record.</em>
 </p>
