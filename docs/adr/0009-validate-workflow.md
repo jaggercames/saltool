@@ -37,3 +37,13 @@ when a request gets stuck on it. It should be caught before publishing.
 - The engine does not call `validateWorkflow` by itself: the host application
   decides when to validate (for example, before `publish`).
 - Duplicate step ids are not checked yet.
+
+## Addendum (0.1.0): three more rules
+
+  8. `duplicate_step_id`: step ids are unique. Each repeated id is reported once.
+  9. `ambiguous_approve`: a step has at most one `approve` transition, so
+     approving always leads to exactly one place. A fork or a loop with a way
+     out is still accepted by rules 5 and 6, but its extra approve transition is
+     now reported here.
+  10. `invalid_sla`: `slaMinutes`, when present, is a whole number greater than
+      zero.

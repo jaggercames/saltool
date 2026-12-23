@@ -20,14 +20,19 @@
 
 ---
 
-Saltool is an open-source **BPMS** (Business Process Management System). This
-repository starts with its heart: **`@saltool/core`**, a workflow engine that moves
-requests through multi-step approval processes, such as purchase requests, vacation
-requests or document reviews, and keeps a complete audit trail of every decision.
+Saltool is an open-source **BPMS** (Business Process Management System). Its heart
+is **`@saltool/core`**, a workflow engine that moves requests through multi-step
+approval processes, such as purchase requests, vacation requests or document
+reviews, tracks their deadlines, and keeps a complete audit trail of every decision.
 
 The core has **no database, no HTTP layer and no UI**. It talks to the outside world
 only through small interfaces (ports), so you can plug it into any stack: an Express
 API with PostgreSQL, a serverless function, a CLI, or a test suite.
+
+| Package | What it is |
+| --- | --- |
+| [`@saltool/core`](packages/core) | The workflow engine. Zero runtime dependencies. |
+| [`@saltool/typeorm`](packages/typeorm) | Persistence with TypeORM: PostgreSQL, SQLite, and SQL Server (experimental). |
 
 ## Table of contents
 
@@ -37,8 +42,10 @@ API with PostgreSQL, a serverless function, a CLI, or a test suite.
 - [Quick start](#quick-start)
 - [Core concepts](#core-concepts)
 - [Actions](#actions)
+- [Deadlines (SLA)](#deadlines-sla)
 - [Validating a workflow](#validating-a-workflow)
 - [Plugging in your infrastructure](#plugging-in-your-infrastructure)
+- [Persistence with TypeORM](#persistence-with-typeorm)
 - [Errors](#errors)
 - [Architecture and design decisions](#architecture-and-design-decisions)
 - [Project structure](#project-structure)
@@ -54,7 +61,12 @@ API with PostgreSQL, a serverless function, a CLI, or a test suite.
   members claim it from a shared queue, and can release or forward it.
 - **Returns and detours.** Send a request back to any step it already passed,
   either to follow the flow again or to come straight back after a fix.
-- **Admin take over.** Unblock requests held by someone who left the team.
+- **Deadlines (SLA).** Give each step a deadline, pause the clock while waiting on
+  something outside the process, and list the overdue requests.
+- **Corrections by the requester.** Hand a request back to whoever opened it to
+  fix its data, without leaving the step.
+- **Admin take over and cancellation.** Unblock requests held by someone who left
+  the team; let requesters withdraw what they no longer need.
 - **Comments and notes.** Comments attached to decisions, plus free notes from
   anyone involved, even after the request is closed.
 - **Append-only audit trail.** Every action is recorded with who, when, from where
@@ -72,10 +84,10 @@ API with PostgreSQL, a serverless function, a CLI, or a test suite.
 
 ## Project status
 
-Saltool is in **active early development** (pre-1.0). The core engine is feature
-complete for its first phase and covered by an extensive test suite, but the public
-API may still change and the package is **not yet published to npm**. See the
-[roadmap](#roadmap) and the [changelog](CHANGELOG.md).
+Saltool is at version **0.1.0**, in active early development. The engine and the
+TypeORM adapter are covered by an extensive test suite, but the public API may
+still change before 1.0. See the [roadmap](#roadmap) and the
+[changelog](CHANGELOG.md).
 
 ## Getting started
 
@@ -88,8 +100,19 @@ cd saltool
 corepack enable
 pnpm install
 
-pnpm test        # run the whole test suite
+pnpm test        # build the core, then run every package's tests
 pnpm typecheck   # strict TypeScript check
+pnpm build       # compile every package to dist/
+```
+
+The TypeORM tests always run on SQLite. To also run them on PostgreSQL or SQL
+Server, set `SALTOOL_TEST_POSTGRES_URL` or `SALTOOL_TEST_MSSQL_URL`. **Use a
+throwaway database:** the suite drops and recreates the `saltool_*` tables.
+
+```bash
+docker run --rm -d --name saltool-pg -e POSTGRES_PASSWORD=postgres -p 55432:5432 postgres:16
+SALTOOL_TEST_POSTGRES_URL=postgres://postgres:postgres@localhost:55432/postgres pnpm test
+docker stop saltool-pg
 ```
 
 ## Quick start
@@ -167,11 +190,13 @@ A request moves through these states:
 ```mermaid
 stateDiagram-v2
   [*] --> in_progress: start
-  in_progress --> in_progress: claim / release / forward / return / resubmit / take over
+  in_progress --> in_progress: claim / release / forward / return / resubmit / take over / pause / resume / update data
   in_progress --> approved: approve on the last step
   in_progress --> rejected: reject
+  in_progress --> cancelled: cancel
   approved --> [*]
   rejected --> [*]
+  cancelled --> [*]
 ```
 
 ## Actions
@@ -189,14 +214,55 @@ the change atomically and returns the updated instance.
 | `reject(id, input)` | The assignee | Closes the request as `rejected`. Comment required. |
 | `returnTo(id, input)` | The assignee | Sends the request back to a step already passed. Mode `follow_flow` follows the transitions again; mode `back_to_sender` comes straight back on resubmit. Comment required. |
 | `resubmit(id, input)` | The assignee, during a detour | Sends the request back to the step that returned it. Comment required. |
-| `takeOver(id, input)` | A member of the admin group | Hands a request to another member of the step's groups, or back to the queue. Comment required. |
+| `takeOver(id, input)` | A member of the admin group | Hands a request to another member of the step's groups, or back to the queue. Ends any hold. Comment required. |
+| `pause(id, input)` | The assignee | Stops the SLA clock while waiting on something outside the process. Comment required. |
+| `resume(id, input)` | The assignee | Restarts the clock; the deadline moves by the time paused. |
+| `returnToRequester(id, input)` | The assignee | Hands the request to its requester for a correction, on the same step, with the clock stopped. Comment required. |
+| `updateData(id, input)` | The assignee, or the requester while it awaits them | Changes top-level fields of the request data; each change is recorded as `{ from, to }`. |
+| `cancel(id, input)` | The requester or an admin | Closes the request as `cancelled`. Works on hold. Comment required. |
 | `addComment(id, input)` | Anyone involved | Adds a free note. Does not change the instance or its history. |
 | `getHistory(id)` | — | Lists the history entries, oldest first. |
 | `getComments(id)` | — | Lists action comments and notes, in the order they were written. |
+| `findOverdue()` | — | Lists open requests past their deadline, the oldest deadline first. |
+
+While a request awaits its requester, the requester may `updateData` and
+`resubmit` it, without belonging to the step's groups; the `resubmit` puts it back
+in the queue of the same step.
 
 > The engine answers "may this user do this action on this step?" using groups from
 > your `MembershipProvider`. Authentication and broader authorization stay in your
 > application.
+
+## Deadlines (SLA)
+
+Give a step a deadline with `slaMinutes`. The clock starts when a request
+**enters** the step (not when someone claims it), and a new stay on a step starts
+a new deadline.
+
+```ts
+{ id: 'finance_review', name: 'Finance review', type: 'task', allowedGroupIds: ['finance'], slaMinutes: 480 }
+```
+
+- **Wall-clock minutes.** The SLA counts every minute, nights and weekends
+  included. Business hours and holiday calendars are not supported yet.
+- **No timers.** The engine stores the deadline (`slaDueAt`) and compares it with
+  the injected clock, so nothing is lost when the server restarts.
+- **Holds stop the clock.** `pause` and `returnToRequester` stop it; `resume`, the
+  requester's `resubmit` and `takeOver` restart it, pushing the deadline forward by
+  the time held. Pausing never erases lateness: a request paused 10 minutes late
+  comes back 10 minutes late.
+
+```ts
+import { slaStatus } from '@saltool/core';
+
+slaStatus(instance, new Date());
+// => { dueAt, remainingMs, overdue, onHold } or null when there is no deadline
+
+await engine.findOverdue(); // open requests past their deadline, oldest first
+```
+
+Notifications and escalation are up to your application: for example, call
+`findOverdue()` from a scheduled job.
 
 ## Validating a workflow
 
@@ -214,6 +280,9 @@ found. An empty list means the definition is valid. Each problem carries a stabl
 | `task_step_without_approve` | Every task step has an `approve` transition. |
 | `unreachable_step` | Every step can be reached from the initial step. |
 | `cannot_reach_end` | Every task step can reach an end step (no loops without a way out). |
+| `duplicate_step_id` | Step ids are unique. |
+| `ambiguous_approve` | A step has at most one `approve` transition. |
+| `invalid_sla` | `slaMinutes`, when present, is a whole number greater than zero. |
 
 ```ts
 const problems = validateWorkflow(definition);
@@ -230,7 +299,7 @@ included for tests and examples.
 | Port | Responsibility | In-memory adapter |
 | --- | --- | --- |
 | `WorkflowRepository` | Reads workflow definitions by id and version. | `InMemoryWorkflowRepository` |
-| `InstanceRepository` | Stores instances, history and comments. | `InMemoryInstanceRepository` |
+| `InstanceRepository` | Stores instances, history and comments; finds overdue requests. | `InMemoryInstanceRepository` |
 | `MembershipProvider` | Tells which groups a user belongs to. | `InMemoryMembershipProvider` |
 | `Clock` | Tells the current time. | `FixedClock` |
 | `IdGenerator` | Creates unique ids. | `SequentialIdGenerator` |
@@ -244,8 +313,43 @@ When implementing `InstanceRepository` on a real database, two guarantees matter
    `change.expectedInstanceVersion`. With SQL this is typically an
    `UPDATE ... WHERE id = ? AND instance_version = ?` that must affect exactly one row.
 
-To give someone the right to take over requests, pass `adminGroupId` to the engine.
-Without it, nobody may take over.
+To give someone the right to take over and cancel requests, pass `adminGroupId`
+to the engine. Without it, nobody may take over, and only requesters may cancel.
+
+## Persistence with TypeORM
+
+[`@saltool/typeorm`](packages/typeorm) implements both repositories with
+[TypeORM](https://typeorm.io), for **PostgreSQL** and **SQLite**. **SQL Server
+support is experimental: it is written but not yet tested against a real server.**
+
+```ts
+import { DataSource } from 'typeorm';
+import { WorkflowEngine, purchaseRequestV1 } from '@saltool/core';
+import { saltoolEntities, TypeOrmInstanceRepository, TypeOrmWorkflowRepository } from '@saltool/typeorm';
+
+const dataSource = new DataSource({
+  type: 'postgres',
+  url: process.env.DATABASE_URL,
+  entities: [...saltoolEntities('postgres'), ...yourOwnEntities],
+});
+await dataSource.initialize();
+
+const workflows = new TypeOrmWorkflowRepository(dataSource);
+await workflows.publish(purchaseRequestV1); // validates first; a published version never changes
+
+const engine = new WorkflowEngine({
+  workflows,
+  instances: new TypeOrmInstanceRepository(dataSource),
+  membership: yourMembershipProvider, // users and groups stay in your application
+  clock: { now: () => new Date() },
+  ids: { next: () => crypto.randomUUID() },
+});
+```
+
+Each `commit` runs in a transaction and checks `instanceVersion` inside the UPDATE
+itself, so two simultaneous actions can never both win. See the
+[package README](packages/typeorm/README.md) for tables, column types and
+migrations.
 
 ## Errors
 
@@ -270,6 +374,10 @@ explains it (for example, `VersionConflictError` has `expectedVersion` and
 | `NoDetourPendingError` | `resubmit` was called with no pending detour. |
 | `StepNotFoundError` | A definition references a step that does not exist. |
 | `NotInvolvedError` | Someone outside the process tried to add a note. |
+| `InstanceOnHoldError` | The action needs the clock running, but the request is on hold. |
+| `NotPausedError` | `resume` was called on a request that is not paused. |
+| `NoDataChangesError` | `updateData` was called without any field. |
+| `InvalidWorkflowError` | `@saltool/typeorm`: publishing a definition that `validateWorkflow` rejects. |
 
 ## Architecture and design decisions
 
@@ -292,21 +400,25 @@ were considered and rejected.
 │   ├── adr/                 # Architecture Decision Records
 │   └── assets/              # Logo and icon
 └── packages/
-    └── core/                # @saltool/core
-        └── src/
-            ├── domain/      # Types, errors and workflow validation
-            ├── engine/      # WorkflowEngine and its tests
-            ├── ports/       # Interfaces the engine depends on
-            ├── in-memory/   # Reference adapters for tests and examples
-            └── examples/    # Example workflow definitions
+    ├── core/                # @saltool/core
+    │   └── src/
+    │       ├── domain/      # Types, errors, SLA helpers and workflow validation
+    │       ├── engine/      # WorkflowEngine and its tests
+    │       ├── ports/       # Interfaces the engine depends on
+    │       ├── in-memory/   # Reference adapters for tests and examples
+    │       └── examples/    # Example workflow definitions
+    └── typeorm/             # @saltool/typeorm: entities and repositories
 ```
 
 ## Roadmap
 
 - [x] **Phase 1: core engine.** Actions, claims, returns and detours, take over,
       comments, optimistic concurrency, definition validation.
-- [ ] Publish `@saltool/core` to npm with compiled output and type declarations.
-- [ ] Persistence adapters (for example, PostgreSQL).
+- [x] **0.1.0: deadlines and persistence.** SLA with pause, corrections by the
+      requester, cancellation, compiled ESM packages, TypeORM adapter.
+- [ ] Publish `@saltool/core` and `@saltool/typeorm` to npm.
+- [ ] Test the SQL Server adapter against a real server.
+- [ ] Business-hours calendars for SLAs.
 - [ ] HTTP API.
 - [ ] Web interface and a visual workflow editor.
 - [ ] Routing conditions, SLAs, dynamic forms and integrations.

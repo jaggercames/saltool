@@ -67,6 +67,23 @@ consequences.
 - Make sure `pnpm test` and `pnpm typecheck` pass locally; CI runs both.
 - Fill in the pull request template, linking the related issue.
 
+## Releasing
+
+Maintainers publish both packages with the same version.
+
+1. Make sure `main` is green in CI, including the PostgreSQL job.
+2. Update the version in `packages/core/package.json` and
+   `packages/typeorm/package.json` ([Semantic Versioning](https://semver.org);
+   while below 1.0, a breaking change bumps the minor version).
+3. Move the `[Unreleased]` notes of `CHANGELOG.md` under the new version and
+   date, and update the comparison links at the bottom.
+4. Run `pnpm install`, `pnpm typecheck`, `pnpm test` and `pnpm build`.
+5. Commit (`chore(release): vX.Y.Z`), tag (`git tag vX.Y.Z`) and push the tag.
+6. Publish from the root: `pnpm --recursive publish --access public`. pnpm
+   replaces `workspace:^` with the real version range, and `prepack` builds
+   `dist/` first. Publish `@saltool/core` before `@saltool/typeorm`.
+7. Create a GitHub release from the tag, with the changelog section as notes.
+
 ## License
 
 By contributing, you agree that your contributions will be licensed under the
