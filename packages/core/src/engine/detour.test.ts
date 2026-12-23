@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CommentRequiredError, NoDetourPendingError, NotAssigneeError } from '../domain/errors';
-import type { WorkflowDefinition } from '../domain/workflow';
-import { openRequest, setupEngine } from './engine-test-setup';
-import type { WorkflowEngine } from './workflow-engine';
+import { CommentRequiredError, NoDetourPendingError, NotAssigneeError } from '../domain/errors.js';
+import type { WorkflowDefinition } from '../domain/workflow.js';
+import { openRequest, setupEngine } from './engine-test-setup.js';
+import type { WorkflowEngine } from './workflow-engine.js';
 
 // Three reviews, so a detour has something to skip.
 const bigPurchase: WorkflowDefinition = {

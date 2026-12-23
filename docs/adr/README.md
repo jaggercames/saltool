@@ -15,3 +15,7 @@ later decisions are added as addenda or as new records.
 | [0007](0007-return-to-a-previous-step.md) | Return to a previous step |
 | [0008](0008-take-over.md) | Admins take over stuck requests |
 | [0009](0009-validate-workflow.md) | Validating a workflow definition |
+| [0010](0010-sla-and-pause.md) | SLA deadlines and pausing the clock |
+| [0011](0011-correction-by-the-requester.md) | Corrections by the requester |
+| [0012](0012-cancellation.md) | Cancelling a request |
+| [0013](0013-build-and-packages.md) | Build output and packages |

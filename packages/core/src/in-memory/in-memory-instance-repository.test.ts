@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Comment } from "../domain/comment";
-import { InstanceNotFoundError, VersionConflictError } from "../domain/errors";
-import type { HistoryEntry } from "../domain/history";
-import type { ProcessInstance } from "../domain/instance";
-import { InMemoryInstanceRepository } from "./in-memory-instance-repository";
+import type { Comment } from "../domain/comment.js";
+import { InstanceNotFoundError, VersionConflictError } from "../domain/errors.js";
+import type { HistoryEntry } from "../domain/history.js";
+import type { ProcessInstance } from "../domain/instance.js";
+import { InMemoryInstanceRepository } from "./in-memory-instance-repository.js";
 
 const t0 = new Date("2026-01-10T09:00:00Z");
 const t1 = new Date("2026-01-10T09:05:00Z");
@@ -13,6 +13,7 @@ const opened: ProcessInstance = {
   id: "req-1",
   workflowId: "purchase_request",
   workflowVersion: 1,
+  requesterId: "maria",
   currentStepId: "manager_review",
   status: "in_progress",
   assigneeId: null,
@@ -22,6 +23,9 @@ const opened: ProcessInstance = {
   updatedAt: t0,
   closedAt: null,
   comeBackToStepId: null,
+  slaDueAt: null,
+  holdReason: null,
+  heldSince: null,
 };
 
 const startEntry: HistoryEntry = {

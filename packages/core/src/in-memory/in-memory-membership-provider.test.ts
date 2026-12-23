@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { InMemoryMembershipProvider } from './in-memory-membership-provider';
+import { InMemoryMembershipProvider } from './in-memory-membership-provider.js';
 
 describe('InMemoryMembershipProvider', () => {
   const membership = new InMemoryMembershipProvider(

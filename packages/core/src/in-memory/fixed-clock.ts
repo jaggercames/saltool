@@ -1,4 +1,4 @@
-import type { Clock } from '../ports/clock';
+import type { Clock } from '../ports/clock.js';
 
 /** A clock that only moves when a test tells it to. For tests and examples. */
 export class FixedClock implements Clock {

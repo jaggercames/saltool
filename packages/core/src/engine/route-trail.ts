@@ -1,4 +1,4 @@
-import type { HistoryEntry } from '../domain/history';
+import type { HistoryEntry } from '../domain/history.js';
 
 /**
  * The route an instance actually took, like a browser's "back" history.

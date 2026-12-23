@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ActionType, HistoryEntry } from '../domain/history';
-import { routeTrail } from './route-trail';
+import type { ActionType, HistoryEntry } from '../domain/history.js';
+import { routeTrail } from './route-trail.js';
 
 let counter = 0;
 

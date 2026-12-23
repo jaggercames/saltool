@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CommentRequiredError, NotAssigneeError } from '../domain/errors';
-import { openRequest, setupEngine, t1 } from './engine-test-setup';
+import { CommentRequiredError, NotAssigneeError } from '../domain/errors.js';
+import { openRequest, setupEngine, t1 } from './engine-test-setup.js';
 
 describe('release', () => {
   it('the assignee releases the request back to the queue, on the same step', async () => {

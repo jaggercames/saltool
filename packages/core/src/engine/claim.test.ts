@@ -4,8 +4,8 @@ import {
   ForbiddenActionError,
   InstanceNotFoundError,
   VersionConflictError,
-} from '../domain/errors';
-import { openRequest, setupEngine, t1 } from './engine-test-setup';
+} from '../domain/errors.js';
+import { openRequest, setupEngine, t1 } from './engine-test-setup.js';
 
 describe('claim', () => {
   it('a group member claims the request and becomes its assignee', async () => {

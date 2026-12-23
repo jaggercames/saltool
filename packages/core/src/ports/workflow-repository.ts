@@ -1,4 +1,4 @@
-import type { WorkflowDefinition } from '../domain/workflow';
+import type { WorkflowDefinition } from '../domain/workflow.js';
 
 /** Reads workflow definitions. Returns null when nothing matches. */
 export interface WorkflowRepository {

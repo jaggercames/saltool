@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FixedClock } from './fixed-clock';
+import { FixedClock } from './fixed-clock.js';
 
 describe('FixedClock', () => {
   it('always tells the same time', () => {

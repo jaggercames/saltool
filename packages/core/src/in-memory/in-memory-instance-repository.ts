@@ -1,8 +1,8 @@
-import type { Comment } from '../domain/comment';
-import { InstanceNotFoundError, VersionConflictError } from '../domain/errors';
-import type { HistoryEntry } from '../domain/history';
-import type { ProcessInstance } from '../domain/instance';
-import type { InstanceChange, InstanceRepository } from '../ports/instance-repository';
+import type { Comment } from '../domain/comment.js';
+import { InstanceNotFoundError, VersionConflictError } from '../domain/errors.js';
+import type { HistoryEntry } from '../domain/history.js';
+import type { ProcessInstance } from '../domain/instance.js';
+import type { InstanceChange, InstanceRepository } from '../ports/instance-repository.js';
 
 /** Instances, history and comments kept in Maps. For tests and examples. */
 export class InMemoryInstanceRepository implements InstanceRepository {
@@ -53,5 +53,17 @@ export class InMemoryInstanceRepository implements InstanceRepository {
   async addNote(comment: Comment): Promise<void> {
     const existing = this.comments.get(comment.instanceId) ?? [];
     this.comments.set(comment.instanceId, [...existing, { ...comment }]);
+  }
+
+  async findOverdue(now: Date): Promise<readonly ProcessInstance[]> {
+    const overdue: ProcessInstance[] = [];
+    for (const instance of this.instances.values()) {
+      const late = instance.slaDueAt !== null && instance.slaDueAt < now;
+      if (instance.status === 'in_progress' && instance.holdReason === null && late) {
+        overdue.push({ ...instance });
+      }
+    }
+    // Every listed instance has a deadline; `?? 0` only satisfies the type checker.
+    return overdue.sort((a, b) => (a.slaDueAt?.getTime() ?? 0) - (b.slaDueAt?.getTime() ?? 0));
   }
 }

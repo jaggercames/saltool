@@ -4,9 +4,9 @@ import {
   ForbiddenActionError,
   InstanceClosedError,
   InvalidForwardTargetError,
-} from '../domain/errors';
-import { openRequest, setupEngine, t1 } from './engine-test-setup';
-import type { WorkflowEngine } from './workflow-engine';
+} from '../domain/errors.js';
+import { openRequest, setupEngine, t1 } from './engine-test-setup.js';
+import type { WorkflowEngine } from './workflow-engine.js';
 
 const why = 'Ana left the company.';
 

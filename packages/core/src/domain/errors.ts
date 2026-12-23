@@ -1,5 +1,5 @@
-import type { ActionType } from './history';
-import type { InstanceStatus } from './instance';
+import type { ActionType } from './history.js';
+import type { HoldReason, InstanceStatus } from './instance.js';
 
 /** Base class of every error the engine throws on purpose. */
 export class SaltoolError extends Error {
@@ -213,5 +213,39 @@ export class NotInvolvedError extends SaltoolError {
     super(`User ${userId} is not involved in instance ${instanceId}`);
     this.instanceId = instanceId;
     this.userId = userId;
+  }
+}
+
+/** Thrown when an action needs the SLA clock running, but the instance is on hold. */
+export class InstanceOnHoldError extends SaltoolError {
+  readonly instanceId: string;
+  readonly action: ActionType;
+  readonly reason: HoldReason;
+
+  constructor(instanceId: string, action: ActionType, reason: HoldReason) {
+    super(`Instance ${instanceId} is on hold (${reason}): ${action} is not allowed`);
+    this.instanceId = instanceId;
+    this.action = action;
+    this.reason = reason;
+  }
+}
+
+/** Thrown by resume when the instance is not paused. */
+export class NotPausedError extends SaltoolError {
+  readonly instanceId: string;
+
+  constructor(instanceId: string) {
+    super(`Instance ${instanceId} is not paused: there is nothing to resume`);
+    this.instanceId = instanceId;
+  }
+}
+
+/** Thrown by updateData when no field was given. */
+export class NoDataChangesError extends SaltoolError {
+  readonly instanceId: string;
+
+  constructor(instanceId: string) {
+    super(`No data changes were given for instance ${instanceId}`);
+    this.instanceId = instanceId;
   }
 }

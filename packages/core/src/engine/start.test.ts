@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { WorkflowNotFoundError } from '../domain/errors';
-import { purchaseRequestV1 } from '../examples/purchase-request';
-import { setupEngine, t0 } from './engine-test-setup';
+import { WorkflowNotFoundError } from '../domain/errors.js';
+import { purchaseRequestV1 } from '../examples/purchase-request.js';
+import { setupEngine, t0 } from './engine-test-setup.js';
 
 describe('start', () => {
   it('opens a request on the initial step, unclaimed, at instance version 1', async () => {
@@ -17,6 +17,7 @@ describe('start', () => {
       id: 'id-1',
       workflowId: 'purchase_request',
       workflowVersion: 1,
+      requesterId: 'maria',
       currentStepId: 'manager_review',
       status: 'in_progress',
       assigneeId: null,
@@ -26,6 +27,9 @@ describe('start', () => {
       updatedAt: t0,
       closedAt: null,
       comeBackToStepId: null,
+      slaDueAt: null,
+      holdReason: null,
+      heldSince: null,
     });
   });
 

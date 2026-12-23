@@ -5,25 +5,29 @@ import {
   ForbiddenActionError,
   InstanceClosedError,
   InstanceNotFoundError,
+  InstanceOnHoldError,
   InvalidForwardTargetError,
   InvalidReturnTargetError,
   InvalidTransitionError,
+  NoDataChangesError,
   NoDetourPendingError,
   NotAssigneeError,
   NotInvolvedError,
+  NotPausedError,
   StepNotFoundError,
   WorkflowNotFoundError,
-} from '../domain/errors';
-import type { Comment } from '../domain/comment';
-import type { ActionType, HistoryEntry } from '../domain/history';
-import type { ProcessInstance } from '../domain/instance';
-import type { Step, WorkflowDefinition } from '../domain/workflow';
-import type { Clock } from '../ports/clock';
-import type { IdGenerator } from '../ports/id-generator';
-import type { InstanceRepository } from '../ports/instance-repository';
-import type { MembershipProvider } from '../ports/membership-provider';
-import type { WorkflowRepository } from '../ports/workflow-repository';
-import { routeTrail } from './route-trail';
+} from '../domain/errors.js';
+import type { Comment } from '../domain/comment.js';
+import type { ActionType, HistoryEntry } from '../domain/history.js';
+import type { HoldReason, ProcessInstance } from '../domain/instance.js';
+import { extendDueAt, slaDueAt } from '../domain/sla.js';
+import type { Step, WorkflowDefinition } from '../domain/workflow.js';
+import type { Clock } from '../ports/clock.js';
+import type { IdGenerator } from '../ports/id-generator.js';
+import type { InstanceRepository } from '../ports/instance-repository.js';
+import type { MembershipProvider } from '../ports/membership-provider.js';
+import type { WorkflowRepository } from '../ports/workflow-repository.js';
+import { routeTrail } from './route-trail.js';
 
 /** Everything the engine needs from the outside world. */
 export interface WorkflowEngineDeps {
@@ -103,6 +107,39 @@ export interface TakeOverInput {
   readonly comment: string;
 }
 
+export interface PauseInput {
+  readonly userId: string;
+  /** Required: what the request is waiting for. A blank comment counts as missing. */
+  readonly comment: string;
+}
+
+export interface ResumeInput {
+  readonly userId: string;
+  /** Optional. A blank comment counts as no comment. */
+  readonly comment?: string;
+}
+
+export interface ReturnToRequesterInput {
+  readonly userId: string;
+  /** Required: what the requester must correct. A blank comment counts as missing. */
+  readonly comment: string;
+}
+
+export interface UpdateDataInput {
+  readonly userId: string;
+  /** Top-level fields to set. A nested object replaces the old one as a whole. */
+  readonly changes: Record<string, unknown>;
+  /** Optional. A blank comment counts as no comment. */
+  readonly comment?: string;
+}
+
+export interface CancelInput {
+  /** The requester or a member of the admin group. */
+  readonly userId: string;
+  /** Required. A blank comment counts as missing. */
+  readonly comment: string;
+}
+
 export interface AddCommentInput {
   /** Must be involved: opened the request, or belongs to a group of any of its steps. */
   readonly userId: string;
@@ -130,6 +167,7 @@ export class WorkflowEngine {
       id: this.deps.ids.next(),
       workflowId: workflow.id,
       workflowVersion: workflow.version,
+      requesterId: input.userId,
       currentStepId: initialStep.id,
       status: 'in_progress',
       assigneeId: null,
@@ -139,6 +177,10 @@ export class WorkflowEngine {
       updatedAt: now,
       closedAt: null,
       comeBackToStepId: null,
+      // The clock starts when the request enters a step.
+      slaDueAt: slaDueAt(initialStep.slaMinutes, now),
+      holdReason: null,
+      heldSince: null,
     };
     const entry: HistoryEntry = {
       id: this.deps.ids.next(),
@@ -175,6 +217,7 @@ export class WorkflowEngine {
     const { instance, workflow, step } = await this.loadOpen(instanceId);
     await this.checkGroup(input.userId, step, 'approve');
     checkAssignee(instance, input.userId);
+    checkNotOnHold(instance, 'approve');
     checkNoDetour(instance, 'approve');
 
     const transition = workflow.transitions.find(
@@ -194,6 +237,7 @@ export class WorkflowEngine {
         assigneeId: null, // the next step's group must claim it again
         status: finished ? 'approved' : 'in_progress',
         closedAt: finished ? now : null,
+        slaDueAt: finished ? null : slaDueAt(target.slaMinutes, now),
       },
       now,
     );
@@ -208,6 +252,7 @@ export class WorkflowEngine {
     const { instance, step } = await this.loadOpen(instanceId);
     await this.checkGroup(input.userId, step, 'reject');
     checkAssignee(instance, input.userId);
+    checkNotOnHold(instance, 'reject');
     // Permissions first, then the comment (ADR 0006).
     if (isBlank(input.comment)) {
       throw new CommentRequiredError('reject');
@@ -221,6 +266,7 @@ export class WorkflowEngine {
         assigneeId: null, // a closed request has no assignee
         closedAt: now,
         comeBackToStepId: null, // nor a pending detour
+        slaDueAt: null, // nor a deadline
       },
       now,
     );
@@ -235,6 +281,7 @@ export class WorkflowEngine {
     const { instance, step } = await this.loadOpen(instanceId);
     await this.checkGroup(input.userId, step, 'release');
     checkAssignee(instance, input.userId);
+    checkNotOnHold(instance, 'release');
     checkNoDetour(instance, 'release');
     if (isBlank(input.comment)) {
       throw new CommentRequiredError('release');
@@ -254,6 +301,7 @@ export class WorkflowEngine {
     const { instance, step } = await this.loadOpen(instanceId);
     await this.checkGroup(input.userId, step, 'forward');
     checkAssignee(instance, input.userId);
+    checkNotOnHold(instance, 'forward');
     checkNoDetour(instance, 'forward');
     // The actor is allowed; now check the target.
     if (input.toUserId === input.userId) {
@@ -278,6 +326,7 @@ export class WorkflowEngine {
     const { instance, workflow, step } = await this.loadOpen(instanceId);
     await this.checkGroup(input.userId, step, 'return');
     checkAssignee(instance, input.userId);
+    checkNotOnHold(instance, 'return');
     checkNoDetour(instance, 'return');
     if (isBlank(input.comment)) {
       throw new CommentRequiredError('return');
@@ -299,6 +348,7 @@ export class WorkflowEngine {
         currentStepId: target.id,
         assigneeId: null,
         comeBackToStepId: input.mode === 'back_to_sender' ? step.id : null,
+        slaDueAt: slaDueAt(target.slaMinutes, now), // a new stay on the step, a new deadline
       },
       now,
     );
@@ -309,11 +359,21 @@ export class WorkflowEngine {
     return this.commitAction({ previous: instance, updated, entry, comment });
   }
 
-  /** Ends a back_to_sender detour: the request goes straight back to the step that returned it. */
+  /**
+   * Two cases:
+   * - the requester sends back a request that awaited their correction: it returns
+   *   to the queue of the same step, with the deadline pushed by the time waited;
+   * - the assignee ends a back_to_sender detour: the request goes straight back to
+   *   the step that returned it.
+   */
   async resubmit(instanceId: string, input: ResubmitInput): Promise<ProcessInstance> {
     const { instance, workflow, step } = await this.loadOpen(instanceId);
+    if (isWithRequester(instance, input.userId)) {
+      return this.resubmitByRequester(instance, step, input);
+    }
     await this.checkGroup(input.userId, step, 'resubmit');
     checkAssignee(instance, input.userId);
+    checkNotOnHold(instance, 'resubmit');
     if (instance.comeBackToStepId === null) {
       throw new NoDetourPendingError(instance.id);
     }
@@ -329,6 +389,7 @@ export class WorkflowEngine {
         currentStepId: target.id,
         assigneeId: null, // waits in the queue of the step that returned it
         comeBackToStepId: null,
+        slaDueAt: slaDueAt(target.slaMinutes, now),
       },
       now,
     );
@@ -340,9 +401,7 @@ export class WorkflowEngine {
   /** An admin takes a request from its assignee, e.g. when the assignee left. */
   async takeOver(instanceId: string, input: TakeOverInput): Promise<ProcessInstance> {
     const { instance, step } = await this.loadOpen(instanceId);
-    const adminGroupId = this.deps.adminGroupId;
-    const groupIds = await this.deps.membership.getGroupIds(input.userId);
-    if (adminGroupId === undefined || !groupIds.includes(adminGroupId)) {
+    if (!(await this.isAdmin(input.userId))) {
       throw new ForbiddenActionError(input.userId, step.id, 'take_over');
     }
     if (isBlank(input.comment)) {
@@ -358,13 +417,134 @@ export class WorkflowEngine {
     }
 
     const now = this.deps.clock.now();
-    const updated = nextVersion({ ...instance, assigneeId: input.toUserId }, now);
+    // Taking over ends any hold: the new assignee starts working, so the clock runs again.
+    const updated = nextVersion(
+      { ...instance, assigneeId: input.toUserId, ...endHold(instance, now) },
+      now,
+    );
     const entry = this.newEntry(updated, 'take_over', step.id, input.userId, now, {
       previousAssigneeId: instance.assigneeId,
       newAssigneeId: input.toUserId,
     });
     const comment = this.actionComment(entry, step.id, input.comment);
     return this.commitAction({ previous: instance, updated, entry, comment });
+  }
+
+  /** The assignee stops the SLA clock while the request waits on something outside it. */
+  async pause(instanceId: string, input: PauseInput): Promise<ProcessInstance> {
+    const { instance, step } = await this.loadOpen(instanceId);
+    await this.checkGroup(input.userId, step, 'pause');
+    checkAssignee(instance, input.userId);
+    checkNotOnHold(instance, 'pause');
+    if (isBlank(input.comment)) {
+      throw new CommentRequiredError('pause');
+    }
+
+    const now = this.deps.clock.now();
+    const updated = nextVersion({ ...instance, holdReason: 'paused', heldSince: now }, now);
+    const entry = this.newEntry(updated, 'pause', step.id, input.userId, now);
+    const comment = this.actionComment(entry, step.id, input.comment);
+    return this.commitAction({ previous: instance, updated, entry, comment });
+  }
+
+  /** The assignee restarts the clock; the deadline moves by the time paused. */
+  async resume(instanceId: string, input: ResumeInput): Promise<ProcessInstance> {
+    const { instance, step } = await this.loadOpen(instanceId);
+    await this.checkGroup(input.userId, step, 'resume');
+    checkAssignee(instance, input.userId);
+    if (instance.holdReason !== 'paused') {
+      throw new NotPausedError(instance.id);
+    }
+
+    const now = this.deps.clock.now();
+    const updated = nextVersion({ ...instance, ...endHold(instance, now) }, now);
+    const entry = this.newEntry(updated, 'resume', step.id, input.userId, now);
+    const comment = this.actionComment(entry, step.id, input.comment);
+    return this.commitAction({ previous: instance, updated, entry, comment });
+  }
+
+  /** The assignee hands the request to its requester for a correction. Same step, clock stopped. */
+  async returnToRequester(instanceId: string, input: ReturnToRequesterInput): Promise<ProcessInstance> {
+    const { instance, step } = await this.loadOpen(instanceId);
+    await this.checkGroup(input.userId, step, 'return_to_requester');
+    checkAssignee(instance, input.userId);
+    checkNotOnHold(instance, 'return_to_requester');
+    checkNoDetour(instance, 'return_to_requester');
+    if (isBlank(input.comment)) {
+      throw new CommentRequiredError('return_to_requester');
+    }
+
+    const now = this.deps.clock.now();
+    const updated = nextVersion(
+      { ...instance, assigneeId: instance.requesterId, holdReason: 'awaiting_requester', heldSince: now },
+      now,
+    );
+    const entry = this.newEntry(updated, 'return_to_requester', step.id, input.userId, now, {
+      previousAssigneeId: instance.assigneeId,
+    });
+    const comment = this.actionComment(entry, step.id, input.comment);
+    return this.commitAction({ previous: instance, updated, entry, comment });
+  }
+
+  /**
+   * Changes top-level fields of the request data. Allowed to the assignee, or to the
+   * requester while the request awaits their correction (no group check then).
+   */
+  async updateData(instanceId: string, input: UpdateDataInput): Promise<ProcessInstance> {
+    const { instance, step } = await this.loadOpen(instanceId);
+    if (!isWithRequester(instance, input.userId)) {
+      await this.checkGroup(input.userId, step, 'update_data');
+      checkAssignee(instance, input.userId);
+      checkNotOnHold(instance, 'update_data');
+    }
+    const fields = Object.entries(input.changes ?? {});
+    if (fields.length === 0) {
+      throw new NoDataChangesError(instance.id);
+    }
+    // { field: { from, to } }. null, not undefined, for a new field: undefined vanishes in JSON.
+    const changes = Object.fromEntries(
+      fields.map(([field, to]) => [field, { from: instance.data[field] ?? null, to }]),
+    );
+
+    const now = this.deps.clock.now();
+    const updated = nextVersion({ ...instance, data: { ...instance.data, ...input.changes } }, now);
+    const entry = this.newEntry(updated, 'update_data', step.id, input.userId, now, { changes });
+    const comment = this.actionComment(entry, step.id, input.comment);
+    return this.commitAction({ previous: instance, updated, entry, comment });
+  }
+
+  /** The requester or an admin closes the request for good. Works on hold and during detours. */
+  async cancel(instanceId: string, input: CancelInput): Promise<ProcessInstance> {
+    const { instance, step } = await this.loadOpen(instanceId);
+    if (input.userId !== instance.requesterId && !(await this.isAdmin(input.userId))) {
+      throw new ForbiddenActionError(input.userId, step.id, 'cancel');
+    }
+    if (isBlank(input.comment)) {
+      throw new CommentRequiredError('cancel');
+    }
+
+    const now = this.deps.clock.now();
+    const updated = nextVersion(
+      {
+        ...instance,
+        status: 'cancelled',
+        closedAt: now,
+        assigneeId: null,
+        comeBackToStepId: null,
+        slaDueAt: null,
+        holdReason: null,
+        heldSince: null,
+      },
+      now,
+    );
+    const entry = this.newEntry(updated, 'cancel', step.id, input.userId, now);
+    const comment = this.actionComment(entry, step.id, input.comment);
+    return this.commitAction({ previous: instance, updated, entry, comment });
+  }
+
+  /** Open requests past their deadline (clock running), the oldest deadline first. */
+  async findOverdue(): Promise<readonly ProcessInstance[]> {
+    return this.deps.instances.findOverdue(this.deps.clock.now());
   }
 
   async getHistory(instanceId: string): Promise<readonly HistoryEntry[]> {
@@ -416,15 +596,39 @@ export class WorkflowEngine {
     instance: ProcessInstance,
     workflow: WorkflowDefinition,
   ): Promise<boolean> {
-    const history = await this.deps.instances.getHistory(instance.id);
-    const opener = history.find((entry) => entry.action === 'start')?.userId;
-    if (userId === opener) {
+    if (userId === instance.requesterId) {
       return true;
     }
     const groupIds = await this.deps.membership.getGroupIds(userId);
     return workflow.steps.some((step) =>
       step.allowedGroupIds.some((groupId) => groupIds.includes(groupId)),
     );
+  }
+
+  /** The requester sends a corrected request back to the queue of the same step. */
+  private async resubmitByRequester(
+    instance: ProcessInstance,
+    step: Step,
+    input: ResubmitInput,
+  ): Promise<ProcessInstance> {
+    if (isBlank(input.comment)) {
+      throw new CommentRequiredError('resubmit');
+    }
+    const now = this.deps.clock.now();
+    const updated = nextVersion({ ...instance, assigneeId: null, ...endHold(instance, now) }, now);
+    const entry = this.newEntry(updated, 'resubmit', step.id, input.userId, now);
+    const comment = this.actionComment(entry, step.id, input.comment);
+    return this.commitAction({ previous: instance, updated, entry, comment });
+  }
+
+  /** Belongs to the admin group. Nobody does when the engine has no admin group. */
+  private async isAdmin(userId: string): Promise<boolean> {
+    const adminGroupId = this.deps.adminGroupId;
+    if (adminGroupId === undefined) {
+      return false;
+    }
+    const groupIds = await this.deps.membership.getGroupIds(userId);
+    return groupIds.includes(adminGroupId);
   }
 
   /** Common first checks for actions: the request exists and is open. */
@@ -549,6 +753,32 @@ function checkNoDetour(instance: ProcessInstance, action: ActionType): void {
   if (instance.comeBackToStepId !== null) {
     throw new DetourPendingError(instance.id, action, instance.comeBackToStepId);
   }
+}
+
+/** Actions that need the clock running are refused on hold. Runs after group and assignee. */
+function checkNotOnHold(instance: ProcessInstance, action: ActionType): void {
+  if (instance.holdReason !== null) {
+    throw new InstanceOnHoldError(instance.id, action, instance.holdReason);
+  }
+}
+
+/** The request awaits a correction and this user is the requester it waits for. */
+function isWithRequester(instance: ProcessInstance, userId: string): boolean {
+  return instance.holdReason === 'awaiting_requester' && userId === instance.requesterId;
+}
+
+/** The fields of an instance that describe its SLA clock. */
+interface ClockFields {
+  readonly slaDueAt: Date | null;
+  readonly holdReason: HoldReason | null;
+  readonly heldSince: Date | null;
+}
+
+/** Restarts a stopped clock: the deadline moves forward by the time on hold. */
+function endHold(instance: ProcessInstance, now: Date): ClockFields {
+  const dueAt =
+    instance.heldSince === null ? instance.slaDueAt : extendDueAt(instance.slaDueAt, instance.heldSince, now);
+  return { slaDueAt: dueAt, holdReason: null, heldSince: null };
 }
 
 /** Only the assignee may act. Runs after the group check. */

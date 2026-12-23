@@ -9,6 +9,12 @@ export interface Step {
   readonly type: StepType;
   /** Permission groups whose members may act on this step. */
   readonly allowedGroupIds: readonly string[];
+  /**
+   * Service level: how many minutes a request may stay on this step, counted on
+   * the wall clock (nights and weekends included). A positive whole number.
+   * Absent: the step has no deadline.
+   */
+  readonly slaMinutes?: number;
 }
 
 /** Actions that move an instance along a transition. Only 'approve' for now. */

@@ -5,10 +5,10 @@ import {
   InvalidTransitionError,
   NotAssigneeError,
   StepNotFoundError,
-} from '../domain/errors';
-import type { WorkflowDefinition } from '../domain/workflow';
-import { purchaseRequestV1 } from '../examples/purchase-request';
-import { openRequest, setupEngine, t1, t2 } from './engine-test-setup';
+} from '../domain/errors.js';
+import type { WorkflowDefinition } from '../domain/workflow.js';
+import { purchaseRequestV1 } from '../examples/purchase-request.js';
+import { openRequest, setupEngine, t1, t2 } from './engine-test-setup.js';
 
 describe('approve', () => {
   it('the assignee approves and the request moves to the next step, unclaimed', async () => {

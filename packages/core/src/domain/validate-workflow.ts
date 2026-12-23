@@ -1,4 +1,4 @@
-import type { WorkflowDefinition } from './workflow';
+import type { WorkflowDefinition } from './workflow.js';
 
 export type WorkflowProblemCode =
   | 'missing_initial_step'
@@ -7,7 +7,10 @@ export type WorkflowProblemCode =
   | 'task_step_without_approve'
   | 'unreachable_step'
   | 'cannot_reach_end'
-  | 'initial_step_is_end';
+  | 'initial_step_is_end'
+  | 'duplicate_step_id'
+  | 'ambiguous_approve'
+  | 'invalid_sla';
 
 export interface WorkflowProblem {
   readonly code: WorkflowProblemCode;
@@ -110,6 +113,49 @@ export function validateWorkflow(definition: WorkflowDefinition): WorkflowProble
         code: 'cannot_reach_end',
         stepId: step.id,
         message: `Step ${step.id} cannot reach any end step`,
+      });
+    }
+  }
+
+  // Rule 8: step ids are unique. Each repeated id is reported once.
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const stepId of stepIds) {
+    if (seen.has(stepId)) {
+      repeated.add(stepId);
+    }
+    seen.add(stepId);
+  }
+  for (const stepId of repeated) {
+    problems.push({
+      code: 'duplicate_step_id',
+      stepId,
+      message: `Step id ${stepId} is used by more than one step`,
+    });
+  }
+
+  for (const stepId of seen) {
+    // Rule 9: approving must lead to exactly one place.
+    const approvals = definition.transitions.filter(
+      (t) => t.from === stepId && t.action === 'approve',
+    );
+    if (approvals.length > 1) {
+      problems.push({
+        code: 'ambiguous_approve',
+        stepId,
+        message: `Step ${stepId} has more than one approve transition`,
+      });
+    }
+  }
+
+  // Rule 10: an SLA, when present, is a whole number of minutes greater than zero.
+  for (const step of definition.steps) {
+    const minutes = step.slaMinutes;
+    if (minutes !== undefined && !(Number.isInteger(minutes) && minutes > 0)) {
+      problems.push({
+        code: 'invalid_sla',
+        stepId: step.id,
+        message: `Step ${step.id} has an invalid SLA (${minutes}): it must be a whole number of minutes greater than zero`,
       });
     }
   }
