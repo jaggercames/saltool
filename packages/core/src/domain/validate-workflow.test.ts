@@ -119,7 +119,8 @@ describe('validateWorkflow', () => {
         ],
       });
 
-      expect(problems).toEqual([]);
+      // Reachability is happy; only the two approve transitions of "start" are a problem.
+      expect(problems.map((problem) => problem.code)).toEqual(['ambiguous_approve']);
     });
 
     it('skips this rule when the initial step does not exist', () => {
@@ -164,7 +165,8 @@ describe('validateWorkflow', () => {
         withTransitions({ from: 'finance_review', to: 'manager_review', action: 'approve' }),
       );
 
-      expect(problems).toEqual([]);
+      // Rule 6 accepts the loop; finance_review now has two approve transitions, though.
+      expect(problems.map((problem) => problem.code)).toEqual(['ambiguous_approve']);
     });
   });
 
@@ -188,6 +190,76 @@ describe('validateWorkflow', () => {
         },
       ]);
     });
+  });
+
+  describe('rule 8: step ids are unique', () => {
+    it('reports each repeated id once', () => {
+      const problems = validateWorkflow({
+        ...purchaseRequestV1,
+        steps: [
+          ...purchaseRequestV1.steps,
+          { id: 'finance_review', name: 'Finance review again', type: 'task', allowedGroupIds: ['finance'] },
+          { id: 'finance_review', name: 'And again', type: 'task', allowedGroupIds: ['finance'] },
+        ],
+      });
+
+      expect(problems).toEqual([
+        {
+          code: 'duplicate_step_id',
+          stepId: 'finance_review',
+          message: 'Step id finance_review is used by more than one step',
+        },
+      ]);
+    });
+  });
+
+  describe('rule 9: a step has at most one approve transition', () => {
+    it('reports a step whose approval could go two ways', () => {
+      const problems = validateWorkflow({
+        ...purchaseRequestV1,
+        steps: [...purchaseRequestV1.steps, audit],
+        transitions: [
+          ...purchaseRequestV1.transitions,
+          { from: 'manager_review', to: 'audit', action: 'approve' },
+          { from: 'audit', to: 'done', action: 'approve' },
+        ],
+      });
+
+      expect(problems).toEqual([
+        {
+          code: 'ambiguous_approve',
+          stepId: 'manager_review',
+          message: 'Step manager_review has more than one approve transition',
+        },
+      ]);
+    });
+  });
+
+  describe('rule 10: an SLA is a positive whole number of minutes', () => {
+    function withManagerSla(slaMinutes: number) {
+      return {
+        ...purchaseRequestV1,
+        steps: purchaseRequestV1.steps.map((step) =>
+          step.id === 'manager_review' ? { ...step, slaMinutes } : step,
+        ),
+      };
+    }
+
+    it('accepts a positive whole number of minutes', () => {
+      expect(validateWorkflow(withManagerSla(90))).toEqual([]);
+    });
+
+    for (const slaMinutes of [0, -5, 1.5, Number.NaN]) {
+      it(`reports ${slaMinutes} minutes`, () => {
+        expect(validateWorkflow(withManagerSla(slaMinutes))).toEqual([
+          {
+            code: 'invalid_sla',
+            stepId: 'manager_review',
+            message: `Step manager_review has an invalid SLA (${slaMinutes}): it must be a whole number of minutes greater than zero`,
+          },
+        ]);
+      });
+    }
   });
 
   it('reports every problem at once, not only the first one', () => {
