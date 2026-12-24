@@ -1,6 +1,6 @@
 {
   "name": "@saltool/core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Embeddable workflow engine for approval processes. No database, no HTTP, no UI: plug in your own through ports.",
   "keywords": [
     "workflow",
