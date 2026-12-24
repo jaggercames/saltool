@@ -5,7 +5,7 @@ import { extendDueAt, slaDueAt, slaStatus } from './sla.js';
 const at = (time: string) => new Date(`2026-01-10T${time}:00Z`);
 const MINUTE = 60_000;
 
-/** Only the fields slaStatus reads matter; the rest is filler. */
+/** Only the fields slaStatus reads matter. */
 function instance(fields: Partial<ProcessInstance>): ProcessInstance {
   return {
     id: 'req-1',

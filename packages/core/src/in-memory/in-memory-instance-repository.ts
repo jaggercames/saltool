@@ -40,9 +40,7 @@ export class InMemoryInstanceRepository implements InstanceRepository {
       throw new VersionConflictError(instance.id, expectedInstanceVersion, stored.instanceVersion);
     }
 
-    // Every check passed. There is no `await` from the check above to the last
-    // write below, and JavaScript runs one thing at a time, so no other commit
-    // can slip in between: the three writes happen together, as one.
+    // No `await` between the check and the writes, so they are atomic.
     this.instances.set(instance.id, { ...instance });
     this.history.set(instance.id, [...(this.history.get(instance.id) ?? []), { ...entry }]);
     if (comment !== null) {
@@ -63,7 +61,7 @@ export class InMemoryInstanceRepository implements InstanceRepository {
         overdue.push({ ...instance });
       }
     }
-    // Every listed instance has a deadline; `?? 0` only satisfies the type checker.
+    // `?? 0` only satisfies the type checker: all have a deadline.
     return overdue.sort((a, b) => (a.slaDueAt?.getTime() ?? 0) - (b.slaDueAt?.getTime() ?? 0));
   }
 }

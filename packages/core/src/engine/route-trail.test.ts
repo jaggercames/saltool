@@ -4,7 +4,7 @@ import { routeTrail } from './route-trail.js';
 
 let counter = 0;
 
-/** A history entry with only what the trail cares about: the action and where it ended. */
+/** A history entry with only what the trail reads. */
 function entry(
   action: ActionType,
   toStepId: string,

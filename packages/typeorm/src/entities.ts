@@ -4,7 +4,7 @@ import { type ColumnType, EntitySchema, type EntitySchemaColumnOptions } from 't
 /** The databases this package supports. SQL Server is experimental. */
 export type SaltoolDatabase = 'postgres' | 'mssql' | 'better-sqlite3';
 
-/** Entity names, used by the repositories to reach the tables. */
+/** Entity names used by the repositories. */
 export const ENTITY = {
   instance: 'SaltoolInstance',
   history: 'SaltoolHistoryEntry',
@@ -12,17 +12,17 @@ export const ENTITY = {
   workflow: 'SaltoolWorkflow',
 } as const;
 
-/** A history entry as stored: `seq` keeps the insertion order. Never returned. */
+/** `seq` keeps the insertion order. Never returned. */
 export interface HistoryRow extends HistoryEntry {
   readonly seq?: number;
 }
 
-/** A comment as stored: `seq` keeps the insertion order. Never returned. */
+/** `seq` keeps the insertion order. Never returned. */
 export interface CommentRow extends Comment {
   readonly seq?: number;
 }
 
-/** A published workflow version. The definition is stored as JSON and never updated. */
+/** A published workflow version, stored as JSON. Never updated. */
 export interface WorkflowRow {
   readonly id: string;
   readonly version: number;
@@ -30,11 +30,7 @@ export interface WorkflowRow {
   readonly definition: WorkflowDefinition;
 }
 
-/**
- * The TypeORM entities of Saltool for one database. Add them to your DataSource:
- *
- *   new DataSource({ type: 'postgres', url, entities: [...saltoolEntities('postgres')] })
- */
+/** Saltool's entities for one database. Add them to your DataSource. */
 export function saltoolEntities(database: SaltoolDatabase): EntitySchema[] {
   const id: EntitySchemaColumnOptions = { type: 'varchar', length: 255 };
   const optionalId: EntitySchemaColumnOptions = { ...id, nullable: true };
@@ -68,7 +64,7 @@ export function saltoolEntities(database: SaltoolDatabase): EntitySchema[] {
     indices: [
       // findOverdue: open instances ordered by deadline.
       { name: 'IDX_saltool_instance_status_sla', columns: ['status', 'slaDueAt'] },
-      // "My requests": what a user holds.
+      // What a user holds.
       { name: 'IDX_saltool_instance_assignee', columns: ['assigneeId'] },
     ],
   });
@@ -121,7 +117,7 @@ export function saltoolEntities(database: SaltoolDatabase): EntitySchema[] {
   return [instance, history, comment, workflow];
 }
 
-/** A date with its time zone, so the stored instant never shifts. */
+/** A date with time zone, so the instant never shifts. */
 function dateType(database: SaltoolDatabase): ColumnType {
   if (database === 'postgres') {
     return 'timestamptz';
@@ -129,7 +125,7 @@ function dateType(database: SaltoolDatabase): ColumnType {
   if (database === 'mssql') {
     return 'datetimeoffset';
   }
-  return 'datetime'; // SQLite: TypeORM stores it as UTC text
+  return 'datetime'; // SQLite: stored as UTC text
 }
 
 /** Comment text of any length. */

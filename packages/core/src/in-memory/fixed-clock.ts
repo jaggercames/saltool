@@ -1,8 +1,8 @@
 import type { Clock } from '../ports/clock.js';
 
-/** A clock that only moves when a test tells it to. For tests and examples. */
+/** A clock that only moves when told to. For tests. */
 export class FixedClock implements Clock {
-  // Stored as a number: a Date object could be changed from outside.
+  // A number, because a Date could be mutated from outside.
   private time: number;
 
   constructor(date: Date) {
