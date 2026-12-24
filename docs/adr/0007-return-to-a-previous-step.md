@@ -48,3 +48,9 @@ without going through the steps in between again.
   instance; `takeOver` (stage 6.6) is the way out.
 - Known gap: `mode` is not checked at runtime. A plain JavaScript caller sending an
   unknown mode gets `follow_flow` behaviour instead of an error.
+
+## Addendum (0.1.1): the mode is checked
+
+The known gap above is closed. `returnTo` refuses any `mode` other than
+`follow_flow` and `back_to_sender` with `InvalidInputError` (`field: 'mode'`),
+after the permission and comment checks, and nothing is recorded. See ADR 0014.
