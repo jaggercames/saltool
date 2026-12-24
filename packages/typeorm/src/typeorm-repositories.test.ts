@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import { rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   type Comment,
   type HistoryEntry,
@@ -24,21 +27,29 @@ interface Target {
   readonly name: string;
   readonly database: SaltoolDatabase;
   readonly options: DataSourceOptions;
-  /** Whether the database runs transactions in parallel (SQLite in memory does not). */
-  readonly concurrent: boolean;
 }
 
 const postgresUrl = process.env['SALTOOL_TEST_POSTGRES_URL'];
 const mssqlUrl = process.env['SALTOOL_TEST_MSSQL_URL'];
 
+// A throwaway SQLite file.
+const sqliteFile = join(tmpdir(), `saltool-test-${process.pid}.sqlite`);
+afterAll(() => {
+  rmSync(sqliteFile, { force: true });
+});
+
 // SQLite always runs. PostgreSQL and SQL Server run when their URL is set.
 // WARNING: the suite drops and recreates the saltool_* tables of those databases.
 const targets: Target[] = [
   {
-    name: 'SQLite',
+    name: 'SQLite (memory)',
     database: 'better-sqlite3',
     options: { type: 'better-sqlite3', database: ':memory:' },
-    concurrent: false,
+  },
+  {
+    name: 'SQLite (file)',
+    database: 'better-sqlite3',
+    options: { type: 'better-sqlite3', database: sqliteFile },
   },
 ];
 if (postgresUrl !== undefined) {
@@ -46,7 +57,6 @@ if (postgresUrl !== undefined) {
     name: 'PostgreSQL',
     database: 'postgres',
     options: { type: 'postgres', url: postgresUrl, extra: { max: 20 } },
-    concurrent: true,
   });
 }
 if (mssqlUrl !== undefined) {
@@ -54,7 +64,6 @@ if (mssqlUrl !== undefined) {
     name: 'SQL Server',
     database: 'mssql',
     options: { type: 'mssql', url: mssqlUrl, options: { trustServerCertificate: true } },
-    concurrent: true,
   });
 }
 
@@ -114,11 +123,7 @@ function aStartEntry(instanceId: string, entryId: string): HistoryEntry {
   };
 }
 
-/**
- * Holds every get() until `parties` calls have read: all claims then hold the same
- * instanceVersion before any of them writes. Without it the claims could run one
- * after the other, and the test would pass even with the version check removed.
- */
+/** Holds every get() until `parties` calls have read, so all see the same version. */
 class ReadBarrier implements InstanceRepository {
   private readonly inner: InstanceRepository;
   private readonly parties: number;
@@ -166,6 +171,8 @@ describe.each(targets)('TypeORM repositories on $name', (target) => {
   let dataSource: DataSource;
   let instances: TypeOrmInstanceRepository;
   let workflows: TypeOrmWorkflowRepository;
+  // Shared by all engines of a test, so ids never repeat.
+  let ids: SequentialIdGenerator;
 
   beforeAll(async () => {
     dataSource = new DataSource({ ...target.options, entities: saltoolEntities(target.database) });
@@ -189,6 +196,7 @@ describe.each(targets)('TypeORM repositories on $name', (target) => {
     }
     instances = new TypeOrmInstanceRepository(dataSource);
     workflows = new TypeOrmWorkflowRepository(dataSource);
+    ids = new SequentialIdGenerator();
   });
 
   function engineWith(repository: InstanceRepository, groups: [string, string[]][]) {
@@ -197,7 +205,7 @@ describe.each(targets)('TypeORM repositories on $name', (target) => {
       instances: repository,
       membership: new InMemoryMembershipProvider(new Map(groups)),
       clock: new FixedClock(at('09:00:00.000')),
-      ids: new SequentialIdGenerator(),
+      ids,
     });
   }
 
@@ -304,7 +312,7 @@ describe.each(targets)('TypeORM repositories on $name', (target) => {
     };
     await instances.addNote(note);
 
-    // The comment reuses an existing id: its insert fails after the update and the entry.
+    // The comment reuses an id, so its insert fails last.
     const failing = instances.commit({
       instance: { ...instance, assigneeId: 'ana', instanceVersion: 2 },
       expectedInstanceVersion: 1,
@@ -361,7 +369,7 @@ describe.each(targets)('TypeORM repositories on $name', (target) => {
     expect(await workflows.get('timed_purchase', 1)).toEqual(timedPurchase);
   });
 
-  it.skipIf(!target.concurrent)('lets only one of ten simultaneous claims win', async () => {
+  it('lets only one of ten simultaneous claims win', async () => {
     await workflows.publish(timedPurchase);
     const managers = Array.from({ length: 10 }, (_, index) => `manager-${index}`);
     const setup = engineWith(instances, [['maria', []]]);
@@ -384,5 +392,59 @@ describe.each(targets)('TypeORM repositories on $name', (target) => {
     }
     expect((await instances.get(request.id))?.instanceVersion).toBe(2);
     expect(await instances.getHistory(request.id)).toHaveLength(2);
+  });
+
+  it('saves simultaneous claims on different requests', async () => {
+    await workflows.publish(timedPurchase);
+    const setup = engineWith(instances, [['maria', []]]);
+    const requests = [];
+    for (let index = 0; index < 5; index += 1) {
+      requests.push(await setup.start({ workflowId: 'timed_purchase', userId: 'maria', data: { index } }));
+    }
+    const managers = requests.map((_, index) => `manager-${index}`);
+    const engine = engineWith(
+      instances,
+      managers.map((userId): [string, string[]] => [userId, ['managers']]),
+    );
+
+    const results = await Promise.allSettled(
+      requests.map((request, index) => engine.claim(request.id, { userId: managers[index]! })),
+    );
+
+    expect(results.map((result) => result.status)).toEqual(Array(5).fill('fulfilled'));
+    for (const [index, request] of requests.entries()) {
+      expect((await instances.get(request.id))?.assigneeId).toBe(managers[index]);
+      expect((await instances.getHistory(request.id)).map((entry) => entry.action)).toEqual(['start', 'claim']);
+    }
+  });
+
+  it('keeps every claim that reported success, even when a simultaneous one fails', async () => {
+    // A's claim and two claims of B's request, together.
+    await workflows.publish(timedPurchase);
+    const setup = engineWith(instances, [['maria', []]]);
+    const requestA = await setup.start({ workflowId: 'timed_purchase', userId: 'maria', data: {} });
+    const requestB = await setup.start({ workflowId: 'timed_purchase', userId: 'maria', data: {} });
+    const engine = engineWith(
+      new ReadBarrier(instances, 3),
+      [['ana', ['managers']], ['bruno', ['managers']], ['carla', ['managers']]],
+    );
+
+    const results = await Promise.allSettled([
+      engine.claim(requestA.id, { userId: 'ana' }),
+      engine.claim(requestB.id, { userId: 'bruno' }),
+      engine.claim(requestB.id, { userId: 'carla' }),
+    ]);
+
+    const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toBeInstanceOf(VersionConflictError);
+    for (const result of results) {
+      if (result.status === 'fulfilled') {
+        const saved = await instances.get(result.value.id);
+        expect(saved).toEqual(result.value);
+        const history = await instances.getHistory(result.value.id);
+        expect(history.at(-1)).toMatchObject({ action: 'claim', userId: result.value.assigneeId });
+      }
+    }
   });
 });

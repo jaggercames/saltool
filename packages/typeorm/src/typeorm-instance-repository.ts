@@ -6,11 +6,14 @@ import {
   type ProcessInstance,
   InstanceNotFoundError,
   VersionConflictError,
+  checkId,
+  checkVersion,
 } from '@saltool/core';
 import { type DataSource, type EntityManager, IsNull, LessThan } from 'typeorm';
 import { type CommentRow, ENTITY, type HistoryRow } from './entities.js';
+import { oneAtATime } from './one-at-a-time.js';
 
-/** Stores instances, their history and their comments with TypeORM. */
+/** Stores instances, history and comments with TypeORM. */
 export class TypeOrmInstanceRepository implements InstanceRepository {
   private readonly dataSource: DataSource;
 
@@ -18,69 +21,89 @@ export class TypeOrmInstanceRepository implements InstanceRepository {
     this.dataSource = dataSource;
   }
 
+  // Ids are checked before any query: some setups drop undefined/null filters.
+  // Reads are queued too: on SQLite they could see uncommitted data.
+
   async get(id: string): Promise<ProcessInstance | null> {
-    const row = await this.dataSource.getRepository<ProcessInstance>(ENTITY.instance).findOneBy({ id });
-    return row === null ? null : toInstance(row);
+    checkId('instanceId', id);
+    return oneAtATime(this.dataSource, async () => {
+      const row = await this.dataSource.getRepository<ProcessInstance>(ENTITY.instance).findOneBy({ id });
+      return row === null ? null : toInstance(row);
+    });
   }
 
   async getHistory(instanceId: string): Promise<readonly HistoryEntry[]> {
-    const rows = await this.dataSource
-      .getRepository<HistoryRow>(ENTITY.history)
-      .find({ where: { instanceId }, order: { seq: 'ASC' } });
-    return rows.map(toEntry);
+    checkId('instanceId', instanceId);
+    return oneAtATime(this.dataSource, async () => {
+      const rows = await this.dataSource
+        .getRepository<HistoryRow>(ENTITY.history)
+        .find({ where: { instanceId }, order: { seq: 'ASC' } });
+      return rows.map(toEntry);
+    });
   }
 
   async getComments(instanceId: string): Promise<readonly Comment[]> {
-    const rows = await this.dataSource
-      .getRepository<CommentRow>(ENTITY.comment)
-      .find({ where: { instanceId }, order: { seq: 'ASC' } });
-    return rows.map(toComment);
+    checkId('instanceId', instanceId);
+    return oneAtATime(this.dataSource, async () => {
+      const rows = await this.dataSource
+        .getRepository<CommentRow>(ENTITY.comment)
+        .find({ where: { instanceId }, order: { seq: 'ASC' } });
+      return rows.map(toComment);
+    });
   }
 
   async create(instance: ProcessInstance, entry: HistoryEntry): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
-      await manager.insert(ENTITY.instance, { ...instance });
-      await manager.insert(ENTITY.history, { ...entry });
-    });
+    await oneAtATime(this.dataSource, () =>
+      this.dataSource.transaction(async (manager) => {
+        await manager.insert(ENTITY.instance, { ...instance });
+        await manager.insert(ENTITY.history, { ...entry });
+      }),
+    );
   }
 
   /**
-   * Saves state, history entry and comment in one transaction.
-   *
-   * The version check lives in the UPDATE itself (WHERE id AND instanceVersion):
-   * reading first and comparing afterwards would let two transactions read the same
-   * version and both write. Here the database decides, row by row.
+   * Saves state, history entry and comment in one transaction. The version check is
+   * in the UPDATE itself, so two writers can never both win.
    */
   async commit(change: InstanceChange): Promise<void> {
     const { instance, expectedInstanceVersion } = change;
-    await this.dataSource.transaction(async (manager) => {
-      const { id, ...fields } = instance;
-      const result = await manager.update(
-        ENTITY.instance,
-        { id, instanceVersion: expectedInstanceVersion },
-        fields,
-      );
-      if (result.affected !== 1) {
-        // Nothing was written. Read only now, to explain why.
-        throw await whyNotUpdated(manager, id, expectedInstanceVersion);
-      }
-      await manager.insert(ENTITY.history, { ...change.entry });
-      if (change.comment !== null) {
-        await manager.insert(ENTITY.comment, { ...change.comment });
-      }
-    });
+    // Both are in the where clause.
+    checkId('instanceId', instance.id);
+    checkVersion(expectedInstanceVersion, 'expectedInstanceVersion');
+    await oneAtATime(this.dataSource, () =>
+      this.dataSource.transaction(async (manager) => {
+        const { id, ...fields } = instance;
+        const result = await manager.update(
+          ENTITY.instance,
+          { id, instanceVersion: expectedInstanceVersion },
+          fields,
+        );
+        if (result.affected !== 1) {
+          // Nothing written: read only now, to explain why.
+          throw await whyNotUpdated(manager, id, expectedInstanceVersion);
+        }
+        await manager.insert(ENTITY.history, { ...change.entry });
+        if (change.comment !== null) {
+          await manager.insert(ENTITY.comment, { ...change.comment });
+        }
+      }),
+    );
   }
 
   async addNote(comment: Comment): Promise<void> {
-    await this.dataSource.getRepository(ENTITY.comment).insert({ ...comment });
+    await oneAtATime(this.dataSource, () =>
+      this.dataSource.getRepository(ENTITY.comment).insert({ ...comment }),
+    );
   }
 
   async findOverdue(now: Date): Promise<readonly ProcessInstance[]> {
-    const rows = await this.dataSource.getRepository<ProcessInstance>(ENTITY.instance).find({
-      where: { status: 'in_progress', holdReason: IsNull(), slaDueAt: LessThan(now) },
-      order: { slaDueAt: 'ASC' },
+    return oneAtATime(this.dataSource, async () => {
+      const rows = await this.dataSource.getRepository<ProcessInstance>(ENTITY.instance).find({
+        where: { status: 'in_progress', holdReason: IsNull(), slaDueAt: LessThan(now) },
+        order: { slaDueAt: 'ASC' },
+      });
+      return rows.map(toInstance);
     });
-    return rows.map(toInstance);
   }
 }
 
@@ -96,8 +119,7 @@ async function whyNotUpdated(
   return new VersionConflictError(id, expectedVersion, stored.instanceVersion);
 }
 
-// Explicit mappings: the domain objects get exactly their own fields, in a fixed
-// shape, whatever the driver returns (`seq` stays in the database).
+// Explicit mappings: domain objects get exactly their own fields (no `seq`).
 
 function toInstance(row: ProcessInstance): ProcessInstance {
   return {
