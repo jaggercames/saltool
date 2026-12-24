@@ -21,7 +21,7 @@ adapter needs a package of its own.
 - At the root, `test` and `typecheck` build the core first, because other
   packages import its compiled output.
 - **`@saltool/typeorm`** (0.1.0) is a separate package so the core stays free of
-  any database library. `@saltool/core` and `typeorm` (`^0.3.20 || ^1.0.0`) are
+  any database library. `@saltool/core` and `typeorm` (`^0.3.31 || ^1.0.0`) are
   peer dependencies: the application chooses their versions.
 - It uses `EntitySchema` (no decorators), with tables `saltool_instance`,
   `saltool_history`, `saltool_comment` and `saltool_workflow`. History and
@@ -43,3 +43,9 @@ adapter needs a package of its own.
 - The adapter's test suite runs on SQLite always, and on PostgreSQL and SQL Server
   when `SALTOOL_TEST_POSTGRES_URL` / `SALTOOL_TEST_MSSQL_URL` are set. CI runs it
   on PostgreSQL 16.
+
+## Addendum (0.1.1): peer range
+
+The TypeORM peer range above now reads `^0.3.31 || ^1.0.0`; it was
+`^0.3.20 || ^1.0.0` in 0.1.0. Versions before 0.3.31 have known security
+advisories. See ADR 0016.
