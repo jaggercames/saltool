@@ -7,10 +7,10 @@ workflow engine. It implements the engine's `InstanceRepository` and
 | Database | Status |
 | --- | --- |
 | PostgreSQL | Supported, tested in CI (PostgreSQL 16). |
-| SQLite (`better-sqlite3`) | Supported, tested. |
+| SQLite (`better-sqlite3`) | Supported, tested (in memory and on disk). Operations run one at a time: see [SQLite](#sqlite). |
 | SQL Server (`mssql`) | **Experimental: written but not yet tested against a real server.** |
 
-> **Status:** 0.1.0, pre-release.
+> **Status:** 0.1.1, pre-release.
 
 ## Installation
 
@@ -19,8 +19,14 @@ npm install @saltool/typeorm @saltool/core typeorm
 npm install pg               # or better-sqlite3, or mssql
 ```
 
-`@saltool/core` and `typeorm` (`^0.3.20 || ^1.0.0`) are peer dependencies: your
+`@saltool/core` and `typeorm` (`^0.3.31 || ^1.0.0`) are peer dependencies: your
 application chooses their versions. Requires Node.js 22.12 or newer.
+
+TypeORM versions before 0.3.31 are not supported: they have known security issues
+([GHSA-q2pj-6v73-8rgj](https://github.com/advisories/GHSA-q2pj-6v73-8rgj), SQL
+injection in `save`/`update`, fixed in 0.3.26;
+[GHSA-2rp8-mm9q-fp49](https://github.com/advisories/GHSA-2rp8-mm9q-fp49), code
+injection in `migration:generate`, fixed in 0.3.31).
 
 ## Usage
 
@@ -108,6 +114,28 @@ production.
   row by row, two simultaneous actions on the same request can never both win.
 - `findOverdue(now)` returns in-progress requests, not on hold, whose `slaDueAt`
   is before `now`, the oldest deadline first.
+- Every id (and version) is checked **before** it reaches a query, and a missing
+  or malformed one throws `InvalidInputError`. TypeORM 0.3.x, and 1.x configured
+  with `invalidWhereValuesBehavior: 'ignore'`, drop a where property whose value
+  is `undefined` or `null`: without the check, `getHistory(undefined)` would
+  return the history of every request.
+
+### SQLite
+
+With `better-sqlite3`, a DataSource has **a single connection**. Two transactions
+started at the same time would share it: the second fails, or a rollback undoes
+work that was already reported as saved. So on SQLite the repositories run their
+operations **one at a time**, in arrival order, through a queue that belongs to
+the DataSource (every repository built on it shares the queue). A failed operation
+never blocks the next ones. PostgreSQL and SQL Server do not use the queue: their
+pool gives each transaction its own connection.
+
+**The queue only covers Saltool's own operations.** A transaction your application
+opens on the same DataSource (`dataSource.transaction(...)`, a query runner) runs
+outside it and can still collide with Saltool's. If your application writes to
+that database too, give Saltool its own DataSource, or prefer PostgreSQL. SQLite
+suits development, tests and single-process applications; PostgreSQL is
+recommended in production.
 
 ## Running the tests
 

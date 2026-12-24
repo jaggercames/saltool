@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { purchaseRequestV1 } from '../examples/purchase-request.js';
 import { validateWorkflow } from './validate-workflow.js';
-import type { Step, Transition } from './workflow.js';
+import type { Step, StepType, Transition } from './workflow.js';
 
 const audit: Step = { id: 'audit', name: 'Audit', type: 'task', allowedGroupIds: ['auditors'] };
 
@@ -119,7 +119,7 @@ describe('validateWorkflow', () => {
         ],
       });
 
-      // Reachability is happy; only the two approve transitions of "start" are a problem.
+      // Only the two approve transitions of "start" are a problem.
       expect(problems.map((problem) => problem.code)).toEqual(['ambiguous_approve']);
     });
 
@@ -165,14 +165,14 @@ describe('validateWorkflow', () => {
         withTransitions({ from: 'finance_review', to: 'manager_review', action: 'approve' }),
       );
 
-      // Rule 6 accepts the loop; finance_review now has two approve transitions, though.
+      // Rule 6 accepts the loop, but finance_review has two approve transitions.
       expect(problems.map((problem) => problem.code)).toEqual(['ambiguous_approve']);
     });
   });
 
   describe('rule 7: the initial step is not an end step', () => {
     it('reports a workflow that would start already at its end', () => {
-      // Every other rule passes, yet a request started here could never move or close.
+      // Every other rule passes, yet the request could never close.
       const problems = validateWorkflow({
         id: 'only_end',
         version: 1,
@@ -256,6 +256,78 @@ describe('validateWorkflow', () => {
             code: 'invalid_sla',
             stepId: 'manager_review',
             message: `Step manager_review has an invalid SLA (${slaMinutes}): it must be a whole number of minutes greater than zero`,
+          },
+        ]);
+      });
+    }
+
+    it('accepts up to 100 years of minutes', () => {
+      expect(validateWorkflow(withManagerSla(52_560_000))).toEqual([]);
+    });
+
+    it('reports an SLA so long that its deadline would be an invalid date', () => {
+      // A whole number, but the deadline would be an invalid Date.
+      expect(validateWorkflow(withManagerSla(1e15))).toEqual([
+        {
+          code: 'invalid_sla',
+          stepId: 'manager_review',
+          message:
+            'Step manager_review has an invalid SLA (1000000000000000): it must be at most 52560000 minutes (100 years)',
+        },
+      ]);
+    });
+  });
+
+  describe('rule 11: every task step has at least one group', () => {
+    it('reports a task step nobody may claim', () => {
+      const problems = validateWorkflow({
+        ...purchaseRequestV1,
+        steps: purchaseRequestV1.steps.map((step) =>
+          step.id === 'manager_review' ? { ...step, allowedGroupIds: [] } : step,
+        ),
+      });
+
+      expect(problems).toEqual([
+        {
+          code: 'task_step_without_groups',
+          stepId: 'manager_review',
+          message: 'Task step manager_review has no allowed groups: nobody could claim it',
+        },
+      ]);
+    });
+
+    it('accepts end steps without groups', () => {
+      const endSteps = purchaseRequestV1.steps.filter((step) => step.type === 'end');
+      expect(endSteps.every((step) => step.allowedGroupIds.length === 0)).toBe(true);
+      expect(validateWorkflow(purchaseRequestV1)).toEqual([]);
+    });
+  });
+
+  describe("rule 12: a step type is 'task' or 'end'", () => {
+    it('reports any other type, even one that only differs in case', () => {
+      const problems = validateWorkflow({
+        ...purchaseRequestV1,
+        steps: purchaseRequestV1.steps.map((step) =>
+          step.type === 'end' ? { ...step, type: 'End' as unknown as StepType } : step,
+        ),
+      });
+
+      expect(problems).toContainEqual({
+        code: 'invalid_step_type',
+        stepId: 'done',
+        message: "Step done has an invalid type (End): it must be 'task' or 'end'",
+      });
+    });
+  });
+
+  describe('rule 13: the version is a whole number greater than zero', () => {
+    for (const version of [0, -1, 1.5, Number.NaN]) {
+      it(`reports version ${version}`, () => {
+        expect(validateWorkflow({ ...purchaseRequestV1, version })).toEqual([
+          {
+            code: 'invalid_version',
+            stepId: '',
+            message: `Workflow purchase_request has an invalid version (${version}): it must be a whole number greater than zero`,
           },
         ]);
       });

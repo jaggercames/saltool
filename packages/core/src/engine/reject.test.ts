@@ -24,7 +24,7 @@ describe("reject", () => {
       ...request,
       currentStepId: "manager_review", // the step does not change
       status: "rejected",
-      assigneeId: null, // a closed request has no assignee
+      assigneeId: null,
       instanceVersion: 3,
       updatedAt: t1,
       closedAt: t1,
@@ -95,8 +95,7 @@ describe("reject", () => {
     const { engine } = setupEngine();
     const request = await openRequest(engine);
     await engine.claim(request.id, { userId: "ana" });
-    // `any` switches TypeScript off for this value, so it behaves like plain
-    // JavaScript or a JSON body without the "comment" field.
+    // `any` simulates a JSON body without "comment".
     const input: any = { userId: "ana" };
 
     await expect(engine.reject(request.id, input)).rejects.toThrow(

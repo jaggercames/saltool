@@ -129,7 +129,7 @@ describe('resume', () => {
   });
 
   it('throws NotPausedError when the request waits for the requester instead', async () => {
-    // Bruno, a manager, opened it: once it is back with him he passes the group check.
+    // Bruno opened it and is a manager, so he passes the group check.
     const { engine } = setupEngine([timedPurchase]);
     const request = await engine.start({ workflowId: 'timed_purchase', userId: 'bruno', data: {} });
     await engine.claim(request.id, { userId: 'ana' });

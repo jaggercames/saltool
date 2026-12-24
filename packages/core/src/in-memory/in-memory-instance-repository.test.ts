@@ -40,7 +40,6 @@ const startEntry: HistoryEntry = {
 };
 
 // What a claim looks like: same step, new assignee, version 1 -> 2.
-// A claim never carries a comment: the person just takes the request.
 function claimBy(
   userId: string,
   entryId: string,
@@ -189,8 +188,7 @@ describe("InMemoryInstanceRepository", () => {
     const claim = claimBy("ana", "h-2");
     await instances.commit({ ...claim, expectedInstanceVersion: 1, comment: null });
 
-    // An approval built from an outdated read (version 1) must be refused whole:
-    // no state, no history entry, no comment.
+    // A stale approval is refused whole: no state, history or comment.
     const approval = approvedBy("ana", "h-3");
     const comment = {
       ...aComment("c-1", "ana", "action"),

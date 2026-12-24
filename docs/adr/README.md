@@ -19,3 +19,6 @@ later decisions are added as addenda or as new records.
 | [0011](0011-correction-by-the-requester.md) | Corrections by the requester |
 | [0012](0012-cancellation.md) | Cancelling a request |
 | [0013](0013-build-and-packages.md) | Build output and packages |
+| [0014](0014-runtime-input-validation.md) | Runtime input validation |
+| [0015](0015-sqlite-one-operation-at-a-time.md) | SQLite runs one operation at a time |
+| [0016](0016-minimum-typeorm-version.md) | Minimum TypeORM version and testing two majors |

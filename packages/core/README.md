@@ -9,7 +9,7 @@ trail of every decision.
 - Optimistic concurrency and atomic changes built in.
 - Deadlines per step (wall-clock minutes), with pause and resume.
 
-> **Status:** 0.1.0, pre-release. ESM only; CommonJS projects can `require()` it on
+> **Status:** 0.1.1, pre-release. ESM only; CommonJS projects can `require()` it on
 > Node.js 22.12+.
 
 ```bash

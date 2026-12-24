@@ -8,6 +8,7 @@ import {
   InstanceNotFoundError,
   InstanceOnHoldError,
   InvalidForwardTargetError,
+  InvalidInputError,
   InvalidReturnTargetError,
   InvalidTransitionError,
   NoDataChangesError,
@@ -219,5 +220,14 @@ describe("domain errors", () => {
 
     expect(error.instanceId).toBe("req-1");
     expect(error.message).toBe("No data changes were given for instance req-1");
+  });
+
+  it("tells which input was invalid and why", () => {
+    const error = new InvalidInputError("instanceId", "it must be a non-empty string");
+
+    expect(error).toBeInstanceOf(SaltoolError);
+    expect(error.field).toBe("instanceId");
+    expect(error.reason).toBe("it must be a non-empty string");
+    expect(error.message).toBe("Invalid instanceId: it must be a non-empty string");
   });
 });

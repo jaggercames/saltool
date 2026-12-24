@@ -10,21 +10,23 @@ export type WorkflowProblemCode =
   | 'initial_step_is_end'
   | 'duplicate_step_id'
   | 'ambiguous_approve'
-  | 'invalid_sla';
+  | 'invalid_sla'
+  | 'task_step_without_groups'
+  | 'invalid_step_type'
+  | 'invalid_version';
 
 export interface WorkflowProblem {
   readonly code: WorkflowProblemCode;
-  /** The step the problem is about. Lets an editor highlight it. */
+  /** The step the problem is about. Empty for problems with the whole definition. */
   readonly stepId: string;
-  /** In English, for people. Code should rely on `code`. */
+  /** For people. Code should use `code`. */
   readonly message: string;
 }
 
-/**
- * Checks a workflow definition before it is published.
- * Returns every problem found; an empty list means the definition is valid.
- * Pure function: it reads only its argument.
- */
+/** 100 years. Larger values can make the deadline an invalid Date. */
+const MAX_SLA_MINUTES = 100 * 365 * 24 * 60;
+
+/** Returns every problem found. An empty list means the definition is valid. */
 export function validateWorkflow(definition: WorkflowDefinition): WorkflowProblem[] {
   const problems: WorkflowProblem[] = [];
   const stepIds = definition.steps.map((step) => step.id);
@@ -38,8 +40,7 @@ export function validateWorkflow(definition: WorkflowDefinition): WorkflowProble
     });
   }
 
-  // Rule 7: a request must start somewhere it can be worked on. Started on an end
-  // step, it would be in progress forever: nobody may claim it, nothing leads out.
+  // Rule 7: the initial step is not an end step, or the request would never close.
   const initialStep = definition.steps.find((step) => step.id === definition.initialStepId);
   if (initialStep !== undefined && initialStep.type === 'end') {
     problems.push({
@@ -65,7 +66,7 @@ export function validateWorkflow(definition: WorkflowDefinition): WorkflowProble
   for (const step of definition.steps) {
     const outgoing = definition.transitions.filter((transition) => transition.from === step.id);
 
-    // Rule 3: an end step is the end: nothing leaves it.
+    // Rule 3: nothing leaves an end step.
     if (step.type === 'end' && outgoing.length > 0) {
       problems.push({
         code: 'end_step_has_transitions',
@@ -74,7 +75,7 @@ export function validateWorkflow(definition: WorkflowDefinition): WorkflowProble
       });
     }
 
-    // Rule 4: a task step must have somewhere to go when approved.
+    // Rule 4: every task step has an approve transition.
     if (step.type === 'task' && !outgoing.some((transition) => transition.action === 'approve')) {
       problems.push({
         code: 'task_step_without_approve',
@@ -84,8 +85,7 @@ export function validateWorkflow(definition: WorkflowDefinition): WorkflowProble
     }
   }
 
-  // Rule 5: walking forward from the initial step, every step is found.
-  // Skipped without an initial step: every step would be reported, which only adds noise.
+  // Rule 5: every step is reachable from the initial step. Skipped without one.
   if (stepIds.includes(definition.initialStepId)) {
     const reachable = explore([definition.initialStepId], (stepId) =>
       definition.transitions.filter((t) => t.from === stepId).map((t) => t.to),
@@ -101,8 +101,7 @@ export function validateWorkflow(definition: WorkflowDefinition): WorkflowProble
     }
   }
 
-  // Rule 6: walking BACKWARD from the end steps (following transitions from `to` to
-  // `from`), every task step is found. A task step that is not found can never finish.
+  // Rule 6: every task step can reach an end step (searched backward from the ends).
   const endStepIds = definition.steps.filter((step) => step.type === 'end').map((step) => step.id);
   const canFinish = explore(endStepIds, (stepId) =>
     definition.transitions.filter((t) => t.to === stepId).map((t) => t.from),
@@ -117,7 +116,7 @@ export function validateWorkflow(definition: WorkflowDefinition): WorkflowProble
     }
   }
 
-  // Rule 8: step ids are unique. Each repeated id is reported once.
+  // Rule 8: step ids are unique.
   const seen = new Set<string>();
   const repeated = new Set<string>();
   for (const stepId of stepIds) {
@@ -135,7 +134,7 @@ export function validateWorkflow(definition: WorkflowDefinition): WorkflowProble
   }
 
   for (const stepId of seen) {
-    // Rule 9: approving must lead to exactly one place.
+    // Rule 9: at most one approve transition per step.
     const approvals = definition.transitions.filter(
       (t) => t.from === stepId && t.action === 'approve',
     );
@@ -148,33 +147,69 @@ export function validateWorkflow(definition: WorkflowDefinition): WorkflowProble
     }
   }
 
-  // Rule 10: an SLA, when present, is a whole number of minutes greater than zero.
+  // Rule 10: an SLA is a whole number of minutes, from 1 to MAX_SLA_MINUTES.
   for (const step of definition.steps) {
     const minutes = step.slaMinutes;
-    if (minutes !== undefined && !(Number.isInteger(minutes) && minutes > 0)) {
+    if (minutes === undefined) {
+      continue;
+    }
+    if (!(Number.isInteger(minutes) && minutes > 0)) {
       problems.push({
         code: 'invalid_sla',
         stepId: step.id,
         message: `Step ${step.id} has an invalid SLA (${minutes}): it must be a whole number of minutes greater than zero`,
       });
+    } else if (minutes > MAX_SLA_MINUTES) {
+      problems.push({
+        code: 'invalid_sla',
+        stepId: step.id,
+        message: `Step ${step.id} has an invalid SLA (${minutes}): it must be at most ${MAX_SLA_MINUTES} minutes (100 years)`,
+      });
     }
+  }
+
+  // Rule 11: every task step has at least one group.
+  for (const step of definition.steps) {
+    if (step.type === 'task' && step.allowedGroupIds.length === 0) {
+      problems.push({
+        code: 'task_step_without_groups',
+        stepId: step.id,
+        message: `Task step ${step.id} has no allowed groups: nobody could claim it`,
+      });
+    }
+  }
+
+  // Rule 12: the type is 'task' or 'end'.
+  for (const step of definition.steps) {
+    if (step.type !== 'task' && step.type !== 'end') {
+      problems.push({
+        code: 'invalid_step_type',
+        stepId: step.id,
+        message: `Step ${step.id} has an invalid type (${step.type}): it must be 'task' or 'end'`,
+      });
+    }
+  }
+
+  // Rule 13: the version is a whole number greater than zero.
+  if (!(Number.isInteger(definition.version) && definition.version > 0)) {
+    problems.push({
+      code: 'invalid_version',
+      stepId: '',
+      message: `Workflow ${definition.id} has an invalid version (${definition.version}): it must be a whole number greater than zero`,
+    });
   }
 
   return problems;
 }
 
-/**
- * Breadth-first search (BFS): every step that can be found from `startIds`
- * by repeatedly following `nextStepIds`. The start steps are included.
- */
+/** Breadth-first search: every step reachable from `startIds`, including them. */
 function explore(
   startIds: readonly string[],
   nextStepIds: (stepId: string) => string[],
 ): Set<string> {
-  // Every step found so far. Checked before adding, so no step is explored twice:
-  // this is what stops loops (A -> B -> A) and merges (A -> C, B -> C).
+  // Each step is explored once, so loops and merges are safe.
   const discovered = new Set<string>(startIds);
-  // Steps found whose own transitions we have not followed yet. First in, first out.
+  // Found but not explored yet (a queue).
   const pendingExploration = [...startIds];
 
   let current = pendingExploration.shift();
@@ -185,7 +220,7 @@ function explore(
         pendingExploration.push(next);
       }
     }
-    current = pendingExploration.shift(); // undefined when nothing is left: the search ends
+    current = pendingExploration.shift();
   }
   return discovered;
 }

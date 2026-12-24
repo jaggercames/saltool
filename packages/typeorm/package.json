@@ -1,6 +1,6 @@
 {
   "name": "@saltool/typeorm",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TypeORM persistence for the Saltool workflow engine: PostgreSQL, SQLite and SQL Server (experimental).",
   "keywords": [
     "saltool",
@@ -52,7 +52,7 @@
   },
   "peerDependencies": {
     "@saltool/core": "workspace:^",
-    "typeorm": "^0.3.20 || ^1.0.0"
+    "typeorm": "^0.3.31 || ^1.0.0"
   },
   "devDependencies": {
     "@saltool/core": "workspace:^",

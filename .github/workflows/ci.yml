@@ -48,3 +48,42 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  typeorm-0-3:
+    # The peer range is ^0.3.31 || ^1.0.0, and the lockfile installs 1.x. This job runs
+    # the adapter tests on the oldest 0.3 version we accept: 0.3.x drops where
+    # properties that are undefined or null by default (ADR 0014).
+    name: Test @saltool/typeorm on TypeORM 0.3.31
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      SALTOOL_TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      # Changes the lockfile of this throwaway checkout only.
+      - run: pnpm --filter @saltool/typeorm add --save-dev typeorm@0.3.31
+      - run: pnpm --filter @saltool/core build
+      - run: pnpm --filter @saltool/typeorm test

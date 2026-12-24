@@ -2,8 +2,15 @@
 
 ## Supported versions
 
-Saltool is in pre-release development. Security fixes are applied to the latest
-commit of the default branch.
+Saltool is in pre-release development (below 1.0). Security fixes are released
+only for the **latest published version** of `@saltool/core` and
+`@saltool/typeorm`; older versions are not patched. Upgrade to receive fixes.
+
+| Version | Security fixes |
+| --- | --- |
+| 0.1.1 (latest) | Yes |
+| 0.1.0 | No: upgrade to 0.1.1, which fixes the issues listed in the [changelog](CHANGELOG.md) |
+| 0.0.0 (never published) | No |
 
 ## Reporting a vulnerability
 

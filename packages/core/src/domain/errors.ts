@@ -140,7 +140,7 @@ export class AlreadyClaimedError extends SaltoolError {
   }
 }
 
-/** A workflow definition points to a step it does not have (a broken definition). */
+/** A definition points to a step it does not have. */
 export class StepNotFoundError extends SaltoolError {
   readonly workflowId: string;
   readonly stepId: string;
@@ -200,11 +200,7 @@ export class NoDetourPendingError extends SaltoolError {
   }
 }
 
-/**
- * Thrown when someone outside the process tries to add a note.
- * Involved means: opened the instance, or belongs to a group of any step
- * of the workflow version the instance follows.
- */
+/** Someone outside the process tried to add a note. */
 export class NotInvolvedError extends SaltoolError {
   readonly instanceId: string;
   readonly userId: string;
@@ -216,7 +212,7 @@ export class NotInvolvedError extends SaltoolError {
   }
 }
 
-/** Thrown when an action needs the SLA clock running, but the instance is on hold. */
+/** The action is not allowed while the instance is on hold. */
 export class InstanceOnHoldError extends SaltoolError {
   readonly instanceId: string;
   readonly action: ActionType;
@@ -230,7 +226,7 @@ export class InstanceOnHoldError extends SaltoolError {
   }
 }
 
-/** Thrown by resume when the instance is not paused. */
+/** resume was called, but the instance is not paused. */
 export class NotPausedError extends SaltoolError {
   readonly instanceId: string;
 
@@ -240,7 +236,20 @@ export class NotPausedError extends SaltoolError {
   }
 }
 
-/** Thrown by updateData when no field was given. */
+/** A runtime value has the wrong shape, e.g. a missing id or a comment that is not text. */
+export class InvalidInputError extends SaltoolError {
+  /** e.g. 'instanceId' or 'comment'. */
+  readonly field: string;
+  readonly reason: string;
+
+  constructor(field: string, reason: string) {
+    super(`Invalid ${field}: ${reason}`);
+    this.field = field;
+    this.reason = reason;
+  }
+}
+
+/** updateData was called without any field. */
 export class NoDataChangesError extends SaltoolError {
   readonly instanceId: string;
 

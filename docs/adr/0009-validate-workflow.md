@@ -47,3 +47,19 @@ when a request gets stuck on it. It should be caught before publishing.
      now reported here.
   10. `invalid_sla`: `slaMinutes`, when present, is a whole number greater than
       zero.
+
+## Addendum (0.1.1): definitions that passed but could not work
+
+A pentest found definitions that passed every rule. Three new codes, and a wider
+`invalid_sla`:
+
+  11. `task_step_without_groups`: a task step has at least one allowed group.
+      With none, nobody could ever claim it.
+  12. `invalid_step_type`: a step type is `task` or `end`. `"End"` was neither,
+      so no rule looked at it.
+  13. `invalid_version`: the version is a whole number greater than zero, the same
+      rule as `checkVersion` (ADR 0014). `NaN` would never match a lookup. The
+      problem concerns the whole definition, so its `stepId` is `''`: making the
+      field `string | null` would break code written for 0.1.0.
+  10. `invalid_sla` (extended): at most 100 years (52,560,000 minutes). A whole
+      number such as `1e15` passed, yet its deadline is an invalid `Date`.

@@ -84,7 +84,7 @@ API with PostgreSQL, a serverless function, a CLI, or a test suite.
 
 ## Project status
 
-Saltool is at version **0.1.0**, in active early development. The engine and the
+Saltool is at version **0.1.1**, in active early development. The engine and the
 TypeORM adapter are covered by an extensive test suite, but the public API may
 still change before 1.0. See the [roadmap](#roadmap) and the
 [changelog](CHANGELOG.md).
@@ -233,6 +233,24 @@ in the queue of the same step.
 > your `MembershipProvider`. Authentication and broader authorization stay in your
 > application.
 
+### Security notes for applications
+
+- **`userId` must come from the authenticated session**, never from the request
+  body or the query string. The engine trusts the `userId` it receives: it is the
+  identity every permission check is made for.
+- **`getHistory`, `getComments` and `findOverdue` do not check permissions.** They
+  return whatever is stored. Decide in your application who may see a request (for
+  example, its requester and the members of its steps' groups) before exposing
+  them.
+- **Inputs are checked at runtime.** TypeScript types vanish at runtime, so the
+  engine checks what a plain JavaScript caller or a JSON body could get wrong: ids
+  and `userId` must be non-empty strings (checked before anything is read),
+  comments must be text (`null` counts as no comment), `mode` must be a known
+  mode, and request `data` and `changes` must be plain objects without a
+  `__proto__` field. A bad value throws `InvalidInputError`, which names the
+  `field`. Permission checks still come before checks of the content (comment,
+  mode, changes).
+
 ## Deadlines (SLA)
 
 Give a step a deadline with `slaMinutes`. The clock starts when a request
@@ -282,7 +300,10 @@ found. An empty list means the definition is valid. Each problem carries a stabl
 | `cannot_reach_end` | Every task step can reach an end step (no loops without a way out). |
 | `duplicate_step_id` | Step ids are unique. |
 | `ambiguous_approve` | A step has at most one `approve` transition. |
-| `invalid_sla` | `slaMinutes`, when present, is a whole number greater than zero. |
+| `invalid_sla` | `slaMinutes`, when present, is a whole number greater than zero and at most 100 years (52,560,000 minutes). |
+| `task_step_without_groups` | Every task step has at least one allowed group, so somebody can claim it. |
+| `invalid_step_type` | A step type is `task` or `end` (case-sensitive). |
+| `invalid_version` | The version is a whole number greater than zero. Reported with `stepId: ''`, as it concerns the whole definition. |
 
 ```ts
 const problems = validateWorkflow(definition);
@@ -319,8 +340,11 @@ to the engine. Without it, nobody may take over, and only requesters may cancel.
 ## Persistence with TypeORM
 
 [`@saltool/typeorm`](packages/typeorm) implements both repositories with
-[TypeORM](https://typeorm.io), for **PostgreSQL** and **SQLite**. **SQL Server
-support is experimental: it is written but not yet tested against a real server.**
+[TypeORM](https://typeorm.io) (`^0.3.31 || ^1.0.0`), for **PostgreSQL** and
+**SQLite**. **SQL Server support is experimental: it is written but not yet tested
+against a real server.** On SQLite the repositories run their operations one at a
+time, because a SQLite DataSource has a single connection; PostgreSQL is
+recommended in production (see the [package README](packages/typeorm/README.md#sqlite)).
 
 ```ts
 import { DataSource } from 'typeorm';
@@ -361,7 +385,7 @@ explains it (for example, `VersionConflictError` has `expectedVersion` and
 | --- | --- |
 | `WorkflowNotFoundError` | The workflow (or the requested version) does not exist. |
 | `InstanceNotFoundError` | The instance does not exist. |
-| `InstanceClosedError` | An action targets an approved or rejected instance. |
+| `InstanceClosedError` | An action targets an approved, rejected or cancelled instance. |
 | `ForbiddenActionError` | The user is not allowed to perform the action on this step. |
 | `NotAssigneeError` | The user has not claimed the instance, or someone else holds it. |
 | `AlreadyClaimedError` | The instance is already claimed. |
@@ -377,6 +401,7 @@ explains it (for example, `VersionConflictError` has `expectedVersion` and
 | `InstanceOnHoldError` | The action needs the clock running, but the request is on hold. |
 | `NotPausedError` | `resume` was called on a request that is not paused. |
 | `NoDataChangesError` | `updateData` was called without any field. |
+| `InvalidInputError` | A value received at runtime has the wrong shape: a missing id or `userId`, a comment that is not text, an unknown `mode`, `data` or `changes` that are not plain objects. `error.field` names it. |
 | `InvalidWorkflowError` | `@saltool/typeorm`: publishing a definition that `validateWorkflow` rejects. |
 
 ## Architecture and design decisions
@@ -416,7 +441,9 @@ were considered and rejected.
       comments, optimistic concurrency, definition validation.
 - [x] **0.1.0: deadlines and persistence.** SLA with pause, corrections by the
       requester, cancellation, compiled ESM packages, TypeORM adapter.
-- [ ] Publish `@saltool/core` and `@saltool/typeorm` to npm.
+- [x] Publish `@saltool/core` and `@saltool/typeorm` to npm.
+- [x] **0.1.1: security fixes.** Runtime input validation, SQLite operations one
+      at a time, TypeORM 0.3.31 or newer, three more validation rules.
 - [ ] Test the SQL Server adapter against a real server.
 - [ ] Business-hours calendars for SLAs.
 - [ ] HTTP API.
